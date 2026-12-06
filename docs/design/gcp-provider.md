@@ -27,7 +27,7 @@ Consequences for this provider:
   frozen source manifest, live PTY output, three-level Ctrl-C, exit codes,
   `runs/<run-id>/` layout, `skyrun download`, and bidirectional sync. Only
   `provider = "gcp"` and a `[gcp]` table differ.
-- **No behavior change for `provider = "modal"`** (§13).
+- **No behavior change for `provider = "modal"`** (§14).
 
 ### Why VMs
 
@@ -83,6 +83,8 @@ ssh_flags = []                     # extra ssh flags, e.g. ["-o", "ServerAliveIn
 remote_root = "~/.skyrun"          # VM directory for blobs, envs, runs, cache
 secrets = { HF_TOKEN = "hf-token" }   # ENV = "secret[:version]" in Secret Manager
 concurrent_runs = false            # refuse a second run while one is active on the VM
+provisioning = "any"               # assert the VM's model: "any" | "spot" | "standard" (§9)
+preemption_grace_seconds = 25      # checkpoint budget on a Spot preemption notice (§9)
 # gcloud = "gcloud"
 
 [image]                             # same table as for Modal, applied as a VM venv
@@ -264,6 +266,7 @@ incremental decoder.
 | `skyrun attach RUN_ID` (new) | Reconnects, streams from where the local copy stopped (or the last N KiB with `--tail`), then downloads and syncs on completion as `run` does |
 | `skyrun stop RUN_ID [--force]` (new) | Sends `interrupt`/`kill` from any terminal without attaching |
 | `skyrun runs` (new, optional) | Lists runs on the VM (`runs` verb) with their status |
+| Spot preemption | Treated as a first Ctrl-C with a ≤25 s grace, status `preempted`; recover with `skyrun download` and rerun (§9) |
 | Continue training | Unchanged user pattern: checkpoints in `checkpoints/` (downloaded), and the next run resumes from them. The warm env and `/cache` make the rerun fast |
 
 This is the only intentional difference from Modal: losing the client
@@ -334,7 +337,98 @@ GCP-specific requirements and consequences:
      normally, and `skyrun attach`/`download --sync` applies the changes later.
    - A preempted or rebooted VM leaves no manifest, so nothing is applied.
 
-## 9. Preflight checks and messages
+## 9. Spot VMs
+
+### 9.1 Principle: detect, check, and handle Spot; never request it
+
+Spot is a property the user sets when creating the VM
+(`--provisioning-model=SPOT --instance-termination-action=STOP|DELETE`), like its
+GPU. Skyrun does not create VMs, so it has no "use Spot" switch. It **detects**
+the provisioning model, optionally **asserts** it, and **handles preemption**.
+The shared tables (`[run]`, `[image]`, `[sync]`, `[workload]`) stay identical for
+every provider. The Spot settings live in `[gcp]`, the same way Modal-only
+settings live in `[modal]`. Nothing changes for Modal.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `provisioning` | `"any"` | `"spot"` or `"standard"` makes preflight fail if `scheduling.provisioningModel` from `gcloud compute instances describe` differs. Example: `"standard"` keeps a 10-hour run off a Spot VM |
+| `preemption_grace_seconds` | `25` | Time the workload gets to checkpoint after a preemption notice. 1–28, capped below GCP's ~30 s notice. The effective grace is `min(shutdown_grace_seconds, preemption_grace_seconds)` |
+
+Preflight on a Spot VM prints one line, for example
+`VM my-l4-spot is Spot (on preemption: STOP); a checkpoint gets ≤25 s`.
+With `instanceTerminationAction = DELETE`, it also warns that artifacts on
+the VM disk are lost on preemption unless they are mirrored (open question 4).
+
+### 9.2 On the VM: preemption takes the graceful-stop path
+
+GCP signals preemption two ways at about the same time: the guest metadata key
+`instance/preempted` becomes `TRUE`, and the guest OS receives an ACPI soft-off,
+so systemd starts shutting down. The runner listens for both:
+
+- A watcher thread makes a hanging `GET` on
+  `http://metadata.google.internal/computeMetadata/v1/instance/preempted?wait_for_change=true`
+  with the `Metadata-Flavor: Google` header. This is the documented in-guest
+  signal: local to the VM, no credentials, no Google API. `gcloud` has no
+  equivalent for it.
+- A SIGTERM handler in the runner.
+
+Whichever fires first injects an internal `interrupt` command, so the same
+`poll_control` → SIGINT-to-process-group path as the first Ctrl-C runs, with the
+shorter preemption grace. The runner then collects sync changes (§8), writes
+`_runner/result.json` with `status = "preempted"` and `"preempted": true`, and
+flushes `console.log`. A workload that saves a checkpoint in `finally` (the
+pattern the training example already uses) needs no changes.
+
+**Best effort, by nature.** The notice is ~30 s, and systemd's shutdown may
+also send SIGTERM directly to the workload's processes during the same
+window. A Python workload's default SIGTERM action ends it without running
+`finally`. The docs will therefore recommend periodic checkpoints for Spot
+runs. Workloads that want the preemption save to be reliable can map SIGTERM
+to `KeyboardInterrupt` (optional, one line). Whether the runner should start
+the workload in its own systemd scope to keep systemd's SIGTERM off it is left
+to the live validation (open question 8).
+
+### 9.3 On the client: detection and the next step
+
+The attach stream ends with an `X` frame or the connection drops. Before
+reconnecting, the client checks the VM:
+
+1. `gcloud compute instances describe` returns status `STOPPING`/`TERMINATED`.
+2. `gcloud compute operations list --filter="operationType=compute.instances.preempted
+   AND targetLink~<instance>"` confirms a preemption since launch.
+3. The client stops reconnecting and writes `interrupted.json` with
+   `{"status": "preempted"}`. It prints:
+   `VM was preempted. Files stay on its disk: 'skyrun download RUN_ID'
+   (restarts it if start = "if-stopped"); rerun to resume from checkpoints.`
+
+Recovery depends on the VM's termination action:
+
+- **`STOP` (recommended):** the disk survives. `skyrun download RUN_ID` restarts
+  the VM and retrieves outputs, checkpoints, `_runner/`, and `_sync/`.
+  `--sync` applies the selected changes as usual.
+- **`DELETE`:** everything on the VM disk is gone, and only what was already
+  downloaded remains.
+- **Restart fails for lack of capacity** (e.g. `ZONE_RESOURCE_POOL_EXHAUSTED`):
+  Skyrun shows GCP's message and suggests retrying later or switching
+  `[gcp].zone`/`instance`.
+
+### 9.4 What Skyrun deliberately does not do
+
+- **No automatic restart-and-rerun.** That would break the no-retries rule
+  (Modal adapter: `retries=0`): a training command never runs twice
+  unexpectedly. Resuming means the user runs `skyrun run` again and the
+  script loads its checkpoint, the same pattern already documented for Ctrl-C.
+- **No Spot-specific setting in `[run]`** and no change to the Modal adapter or
+  its validation.
+
+### 9.5 Status and exit code
+
+`preempted` joins `completed`, `failed`, `canceled`, and `timed_out` in
+`result.json` and the final status line. Modal never produces it. The proposed
+exit code is `1` (provider or transport failure), with the status telling the
+cases apart, so no new number is reserved (open question 7).
+
+## 10. Preflight checks and messages
 
 All checks happen before anything is uploaded or launched. Each failure names
 the `gcloud` command the user can run themselves:
@@ -348,20 +442,22 @@ the `gcloud` command the user can run themselves:
   VM's actual GPUs.
 - Not enough free disk under `remote_root` for blobs and env: show the numbers.
 - VM busy with run X (§5.2).
+- `provisioning` does not match the VM's provisioning model. A Spot VM with
+  `instanceTerminationAction = DELETE` produces a warning, not a failure (§9).
 - Secret not readable by the VM's service account: name the secret and suggest
   `gcloud secrets add-iam-policy-binding …`.
 
-## 10. Platform notes
+## 11. Platform notes
 
 | Topic | Note |
 |---|---|
 | Idle cost | Skyrun never creates VMs. `stop_after` is opt-in, and docs recommend `--max-run-duration` / scheduled stop on the user's VM |
-| Spot preemption | Runner vanishes → `X` frame → status `failed`, `"error": "runner lost (VM preempted or rebooted)"`. Committed files stay on disk if the VM is stopped, not deleted |
+| Spot preemption | Handled as a graceful stop with a ≤25 s checkpoint budget, status `preempted` (§9). An unplanned reboot or crash without notice still ends as `failed`, `"error": "runner lost"` |
 | Shared VM | Runs are per SSH user under `~/.skyrun`. GPU contention is guarded only by the per-user lock |
 | Workspace size | `max_upload_mib` still bounds source. Models belong in `/cache` (`<root>/<app>/cache`), as on Modal |
 | No Docker | Not needed. A container mode could be a later addition without changing the protocol |
 
-## 11. User setup (out of Skyrun's scope, documented in `docs/gcp.md`)
+## 12. User setup (out of Skyrun's scope, documented in `docs/gcp.md`)
 
 ```bash
 gcloud services enable compute.googleapis.com          # not enabled in llm-garden-516221 today
@@ -377,7 +473,7 @@ gcloud compute ssh my-gpu-box --zone europe-west4-a --command true   # verify ac
 The image family and machine type above are an example to check at
 documentation time, not something Skyrun depends on.
 
-## 12. Code layout
+## 13. Code layout
 
 New files:
 
@@ -388,10 +484,10 @@ New files:
 | `src/skyrun/providers/ssh_channel.py` | Frame reader, `SshChannel`, `SshCall`, reattach with backoff |
 | `src/skyrun/remote/vm.py` | Remote verbs and the detached runner; reuses `materialize_source`, `run_workload` |
 | `src/skyrun/remote/bootstrap_vm.sh` | POSIX probe, uv, and env build |
-| `tests/test_gcp_*.py`, `tests/fake_gcloud/` | Offline tests (§14) |
+| `tests/test_gcp_*.py`, `tests/fake_gcloud/` | Offline tests (§15) |
 | `docs/gcp.md` | User guide |
 
-## 13. Changes to existing files (all additive), and the no-breakage gate
+## 14. Changes to existing files (all additive), and the no-breakage gate
 
 | File | Change | Why Modal users are unaffected |
 |---|---|---|
@@ -407,7 +503,7 @@ Sharing it is a possible follow-up. Gate for every PR: the existing suite
 passes unchanged (**162 passed, 2 skipped** at branch point), `skyrun --dry-run`
 output for Modal configs is byte-identical, and Ruff is clean.
 
-## 14. Test plan
+## 15. Test plan
 
 - **Offline end to end.** A fake `gcloud` on `PATH` answers `instances
   describe/start/stop` from a JSON fixture. For `compute ssh --dry-run` it prints
@@ -419,7 +515,11 @@ output for Modal configs is byte-identical, and Ruff is clean.
   and sync: round trip through `run`; round trip through `attach` after a
   simulated disconnect; a local edit during a detached run raises
   `SyncConflict` and keeps both versions; `--no-sync` followed by
-  `download --sync`; no `_sync` after an emergency cancel.
+  `download --sync`; no `_sync` after an emergency cancel. Spot, with a fake
+  metadata server and fake `operations list`: a preemption notice triggers
+  SIGINT with the shorter grace, the checkpoint and `_sync` are committed,
+  status is `preempted`, the client stops reconnecting and prints recovery
+  guidance, and a `provisioning` mismatch fails preflight.
 - **Unit tests**: GPU assertion parsing, env- and runtime-hash stability, dry-run
   argv parsing and fallback, frame codec, secret isolation (secret values never
   appear in `submitted.json`, `result.json`, or `console.log` unless the
@@ -429,7 +529,7 @@ output for Modal configs is byte-identical, and Ruff is clean.
   client mid-run, `skyrun attach`, and confirm completion; `skyrun download` with
   no workload. Run IDs are recorded in `docs/validation.md`.
 
-## 15. Open questions
+## 16. Open questions
 
 1. **Provider name**: `gcp` (leaves room for a Cloud Run backend later under the
    same table) or `gcp-vm` / `gce`.
@@ -443,3 +543,8 @@ output for Modal configs is byte-identical, and Ruff is clean.
 5. **apt packages**: install with `sudo -n` when missing (proposed), or only
    verify and leave installation to the user.
 6. **New verbs**: ship `attach` + `stop` in v1 (proposed), `runs` later.
+7. **Exit code for `preempted`**: `1` with the status telling it apart
+   (proposed), or a dedicated code.
+8. **Spot shutdown race**: after the live Spot test, decide whether the runner
+   starts the workload in its own systemd scope (`systemd-run --user --scope`)
+   so that systemd's shutdown SIGTERM does not cut short the SIGINT grace (§9.2).

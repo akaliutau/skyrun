@@ -1,35 +1,5 @@
 # Validation
 
-## GCP VM provider checks — 2026-12-07
-
-Offline: 190 passed, 2 skipped (28 new GCP tests use a fake `gcloud` and `ssh`
-that run the real remote module locally). Ruff check and format were clean. The
-Modal `--dry-run` spec was unchanged apart from the installed version string.
-
-Live checks ran on project `llm-garden-516221`, using a temporary e2-small
-Debian 12 VM in `europe-west1-b` (CPU only; deleted afterwards). They used the
-packaged hello example plus a counting script with a checkpoint on Ctrl-C:
-
-| Live check | Run ID | Observed result |
-| --- | --- | --- |
-| Cold hello | `20261207T002507Z-712298e4876a` | ssh key setup, uv + Python 3.11 environment, 2 blobs; exit 0; 4 files; 59 s total |
-| Warm hello | `20261207T002611Z-b83d4d169ae0` | 0 new blobs, cached environment; exit 0; 7.6 s total |
-| SIGINT to the client | `20261207T002628Z-067bd01ada75` | Checkpoint at step 73; `canceled`, exit 130, unforced; files downloaded |
-| Two clients + `skyrun stop` | `20261207T002652Z-2bebe93bb269` | Second client attached while the first followed; stop from a third process; both clients exited 130 with the checkpoint |
-| SIGKILL client, then `skyrun attach` | `20261207T002736Z-0afdbf945fe2` | Run continued on the VM; attach replayed recent output and followed to `completed`, exit 0, 60 s |
-| `skyrun download` | first run above | 4 files recovered to a new directory in 5.4 s, no workload |
-
-Follow-up on 2026-12-07, on a fresh e2-small VM (deleted afterwards):
-
-| Live check | Run ID | Observed result |
-| --- | --- | --- |
-| Pinned uv on a fresh VM | `20261207T005501Z-d4a21e6e3a21` | uv 0.13.8 installed to `~/.skyrun/uv/0.13.8/` and built the environment; direct ssh used; exit 0; 35.5 s total |
-| Forced ssh fallback + SIGINT | `20261207T005617Z-3ab1bf739a87` | A gcloud wrapper made `--dry-run` output unusable; fallback note printed; live output and stop went through `gcloud compute ssh`; checkpoint at step 199; `canceled`, exit 130 |
-
-Not yet validated live: GPU VMs, Spot preemption on real hardware (the shutdown
-race in design §9.2), IAP tunnelling, Secret Manager secrets, and
-`start`/`stop_after` against a real VM (all covered offline).
-
 ## Recorded refactor checks — 2026-11-08
 
 Local checks used Python 3.12.15, Modal SDK 1.3.1, and pathspec 1.1.1. The offline

@@ -1,9 +1,7 @@
 # Design: Google Cloud provider on Compute Engine VMs (`provider = "gcp"`)
 
-Status: **implemented (v1)**. The user
-guide is [docs/gcp.md](../gcp.md), and live results are in
-[validation](../validation.md). Checked against Google Cloud SDK 594.0.1 and
-OpenSSH 9.6.
+Status: **implemented (v1)**. The user guide is [docs/gcp.md](../gcp.md).
+Checked against Google Cloud SDK 594.0.1 and OpenSSH 9.6.
 
 ### Implementation notes (where v1 differs from this proposal)
 
@@ -555,7 +553,7 @@ output for Modal configs is byte-identical, and Ruff is clean.
 - **Live, opt-in** (`SKYRUN_TEST_GCP_INSTANCE=name`, `SKYRUN_TEST_GCP_ZONE=…`):
   CPU hello; GPU training with a real Ctrl-C and checkpoint; kill the local
   client mid-run, `skyrun attach`, and confirm completion; `skyrun download` with
-  no workload. Run IDs are recorded in `docs/validation.md`.
+  no workload.
 
 ## 16. Open questions
 

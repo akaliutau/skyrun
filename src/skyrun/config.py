@@ -29,6 +29,22 @@ DEFAULTS = {
         "environment_name": None,
         "secrets": [],
     },
+    "gcp": {
+        "instance": None,
+        "zone": None,
+        "project": None,
+        "start": "if-stopped",
+        "stop_after": "never",
+        "tunnel_through_iap": False,
+        "internal_ip": False,
+        "ssh_flags": [],
+        "remote_root": "~/.skyrun",
+        "secrets": {},
+        "concurrent_runs": False,
+        "provisioning": "any",
+        "preemption_grace_seconds": 25,
+        "gcloud": "gcloud",
+    },
     "image": {
         "python_version": "3.11",
         "apt_packages": ["git"],
@@ -220,6 +236,56 @@ def validate(data):
     name = data["modal"]["environment_name"]
     if name is not None and (not isinstance(name, str) or not name or "\x00" in name):
         raise ConfigError("modal.environment_name must be a nonempty string")
+    if data["provider"] == "gcp":
+        validate_gcp(data)
+
+
+def validate_gcp(data):
+    """Only checked for provider = "gcp"; the VM itself is created and owned by the user."""
+    gcp = data["gcp"]
+    if not isinstance(gcp["instance"], str) or not re.fullmatch(
+        r"[a-z]([-a-z0-9]{0,61}[a-z0-9])?", gcp["instance"]
+    ):
+        raise ConfigError("gcp.instance must name an existing Compute Engine VM")
+    for key in ("zone", "project"):
+        value = gcp[key]
+        if value is not None and (
+            not isinstance(value, str) or not re.fullmatch(r"[a-z0-9][a-z0-9:.-]*", value)
+        ):
+            raise ConfigError(f"gcp.{key} must be a {key} name")
+    for key, choices in (
+        ("start", {"if-stopped", "never"}),
+        ("stop_after", {"never", "if-started", "always"}),
+        ("provisioning", {"any", "spot", "standard"}),
+    ):
+        if gcp[key] not in choices:
+            raise ConfigError(f"gcp.{key} must be one of: {', '.join(sorted(choices))}")
+    for key in ("tunnel_through_iap", "internal_ip", "concurrent_runs"):
+        if not isinstance(gcp[key], bool):
+            raise ConfigError(f"gcp.{key} must be true or false")
+    _strings(gcp["ssh_flags"], "gcp.ssh_flags")
+    root = gcp["remote_root"]
+    if (
+        not isinstance(root, str)
+        or not re.fullmatch(r"~?(/[A-Za-z0-9_.-]+)+", root)
+        or any(part in {".", ".."} for part in root.split("/"))
+    ):
+        raise ConfigError("gcp.remote_root must be an absolute or ~/ path of plain names")
+    secrets = gcp["secrets"]
+    if not isinstance(secrets, dict) or any(
+        not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key)
+        or not isinstance(value, str)
+        or not re.fullmatch(r"[A-Za-z0-9_-]+(:[A-Za-z0-9]+)?", value)
+        for key, value in secrets.items()
+    ):
+        raise ConfigError('gcp.secrets must map variable names to "secret[:version]" names')
+    _positive_int(gcp["preemption_grace_seconds"], "gcp.preemption_grace_seconds", 28)
+    if not isinstance(gcp["gcloud"], str) or not gcp["gcloud"]:
+        raise ConfigError("gcp.gcloud must be a command name or path")
+    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", data["run"]["app_name"]):
+        raise ConfigError("run.app_name must be a plain name for provider gcp")
+    if data["image"]["base_image"] is not None:
+        raise ConfigError("image.base_image does not apply to provider gcp; the VM is the base")
 
 
 def discover(start=None):

@@ -52,16 +52,17 @@ regular local files. See [sync semantics](synchronization.md).
 | `manifest.py` | Ignore policy, bounded staging, file modes, hashes, deterministic bundles |
 | `locking.py` | Local OS project lock shared by source snapshots and sync application |
 | `runner.py` | Provider-neutral orchestration, run records, Python API |
-| `providers/` | Adapter protocol, entry-point discovery, optional Modal implementation |
+| `providers/` | Adapter protocol, entry-point discovery, built-in Modal and GCP (Compute Engine VM) adapters |
 | `remote/engine.py` | POSIX subprocess, PTY/pipes, process-group cleanup, harvest |
 | `remote/app.py` | Modal handshake, verified source reconstruction, Volume commits |
+| `remote/vm.py` | GCP VM detached runner, framed attach stream, cancel, preemption handling |
 | `session.py` | Local signals, raw output decoding, startup and stop handshake |
 | `sync.py` | Selected-file harvesting, integrity validation, local conflict handling |
 | `examples/` | Runnable projects included in wheel and source distributions |
 
 ## Adding a provider
 
-Modal is the shipped backend. Third-party packages can expose another provider
+Modal and GCP (`gcp`, Compute Engine VMs) are the shipped backends. Third-party packages can expose another provider
 without changing core source scanning or local sync policy:
 
 ```toml
@@ -87,7 +88,7 @@ class MyProvider:
 
 Set `provider = "mycloud"` in configuration and place backend-specific values in
 `[provider_options]`. Duplicate registrations and missing methods fail explicitly.
-The `modal` name is reserved for the built-in backend. `Snapshot.archive()` offers
+The `modal` and `gcp` names are reserved for the built-in backends. `Snapshot.archive()` offers
 a deterministic in-memory ZIP for backends that prefer a bundle; the Modal
 adapter streams missing content blobs instead.
 

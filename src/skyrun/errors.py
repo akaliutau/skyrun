@@ -15,3 +15,7 @@ class SyncConflict(SkyrunError):
     def __init__(self, paths):
         self.paths = tuple(paths)
         super().__init__("local files changed during execution: " + ", ".join(self.paths))
+
+
+class ProviderError(SkyrunError):
+    """A provider command failed or the remote run was lost; the message says what to do next."""

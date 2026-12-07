@@ -18,6 +18,31 @@ For those Skyrun releases, `python -m pip install 'modal==1.3.1'` is the workaro
 The compatibility checks use the installed SDK without cloud credentials or
 compute; they do not establish live deployment or GPU validation for every pair.
 
+## Unreleased — Google Cloud VM provider
+
+### Added
+
+- `provider = "gcp"`: run on a user-owned Compute Engine VM through `gcloud` and
+  multiplexed ssh. Frozen source, live PTY output, three-level Ctrl-C, downloads,
+  and bidirectional sync behave as on Modal. Dependencies become a cached `uv`
+  environment on the VM; source blobs and `/cache` stay on its disk.
+- Detached runs on VMs: a lost client no longer ends the run.
+  `skyrun attach RUN_ID` reconnects and finishes the run locally (download and
+  sync), and `skyrun stop RUN_ID [--force]` stops it from any terminal. The same
+  operations are in the Python API as `attach()` and `stop()` in `skyrun.runner`.
+  Other providers report them as unsupported.
+- Spot VMs: preemption notices become a short graceful stop with status
+  `preempted`; `[gcp].provisioning` can require Spot or standard VMs.
+- `ProviderError` for provider and transport failures with recovery guidance.
+- VM environments are built with a pinned uv (0.13.8, part of the environment
+  hash). If `gcloud compute ssh --dry-run` output is unusable, Skyrun falls back
+  to `gcloud compute ssh` for every command.
+
+### Unchanged
+
+- Modal configuration, behavior, and dry-run specs. The `[gcp]` table is validated
+  only when `provider = "gcp"`.
+
 ## 0.1.9 — Unreleased
 
 ### Fixed

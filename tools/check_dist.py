@@ -31,6 +31,8 @@ def check(directory):
         "skyrun/py.typed",
         "skyrun/default.modalignore",
         "skyrun/remote/app.py",
+        "skyrun/remote/vm.py",
+        "skyrun/providers/gcp.py",
         "skyrun/examples/hello/main.py",
         "skyrun/examples/hello/skyrun.toml",
         "skyrun/examples/hello/.modalignore",

@@ -6,16 +6,19 @@
 [![Python](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](https://github.com/akaliutau/skyrun/blob/main/LICENSE)
 
-Skyrun allows to smoothly execute your project on Modal CPU or
-GPU compute, streams live terminal output, and downloads saved files. Optional
+Skyrun allows to smoothly execute your project on Modal or Google Cloud CPU
+and GPU compute, streams live terminal output, and downloads saved files. Optional
 bidirectional sync brings selected changes back into your working project. 
-Your scripts need no Modal imports or runner decorators.
+Your scripts need no cloud SDK imports or runner decorators.
 
 The package exposes a CLI and Python API, with a provider interface for future
 backends. 
 
-NOTE: this is a community version and supports a limited number if providers (Modal is the first supported provider since 0.1.0).
-Enterprise version supports all neoclouds, AWS/GCP/Azure and custom infra. 
+NOTE: this is the community version. It supports two providers: Modal (since
+0.1.0) and Google Cloud Compute Engine VMs (`provider = "gcp"`, see the
+[GCP guide](https://github.com/akaliutau/skyrun/blob/main/docs/gcp.md)).
+The Enterprise version supports all neoclouds, AWS, Azure, further Google Cloud
+services, and custom infrastructure.
 
 [Quick start](https://github.com/akaliutau/skyrun/blob/main/docs/quickstart.md) · [Examples](https://github.com/akaliutau/skyrun/blob/main/docs/examples.md) ·
 [Configuration](https://github.com/akaliutau/skyrun/blob/main/docs/configuration.md) · [File sync](https://github.com/akaliutau/skyrun/blob/main/docs/synchronization.md) ·
@@ -92,6 +95,19 @@ For Skyrun 0.1.3–0.1.5, pin the SDK in the same Python environment:
 
 ```bash
 python -m pip install 'modal==1.3.1'
+```
+
+## Google Cloud VMs
+
+`provider = "gcp"` runs the same commands on a Compute Engine VM you own, driven
+by the `gcloud` CLI and ssh. On a VM, runs survive client disconnects:
+`skyrun attach RUN_ID` reconnects, and `skyrun stop RUN_ID` stops a run from any
+terminal. Environments, source blobs, and caches stay warm on the VM disk. GPU
+type, Spot, and secrets are configured on the VM by you. See the
+[GCP guide](https://github.com/akaliutau/skyrun/blob/main/docs/gcp.md).
+
+```bash
+pip install 'skyrun[gcp]'   # no extra Python dependencies; needs gcloud on PATH
 ```
 
 ## Quick start
@@ -256,6 +272,7 @@ python -m build
 python -m twine check --strict dist/*
 python tools/check_dist.py
 ```
+
 
 Offline tests exercise real subprocess lifecycle behavior, source policy,
 transport interruption, recovery, and sync conflicts. Live Modal tests require

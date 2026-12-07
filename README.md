@@ -273,6 +273,7 @@ python -m twine check --strict dist/*
 python tools/check_dist.py
 ```
 
+
 Offline tests exercise real subprocess lifecycle behavior, source policy,
 transport interruption, recovery, and sync conflicts. Live Modal tests require
 explicit opt-in. Read [validation](https://github.com/akaliutau/skyrun/blob/main/docs/validation.md) for the test boundaries and

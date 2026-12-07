@@ -6,16 +6,19 @@
 [![Python](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](https://github.com/akaliutau/skyrun/blob/main/LICENSE)
 
-Skyrun allows to smoothly execute your project on Modal CPU or
-GPU compute, streams live terminal output, and downloads saved files. Optional
+Skyrun allows to smoothly execute your project on Modal or Google Cloud CPU
+and GPU compute, streams live terminal output, and downloads saved files. Optional
 bidirectional sync brings selected changes back into your working project. 
-Your scripts need no Modal imports or runner decorators.
+Your scripts need no cloud SDK imports or runner decorators.
 
 The package exposes a CLI and Python API, with a provider interface for future
 backends. 
 
-NOTE: this is a community version and supports a limited number if providers (Modal is the first supported provider since 0.1.0).
-Enterprise version supports all neoclouds, AWS/GCP/Azure and custom infra. 
+NOTE: this is the community version. It supports two providers: Modal (since
+0.1.0) and Google Cloud Compute Engine VMs (`provider = "gcp"`, see the
+[GCP guide](https://github.com/akaliutau/skyrun/blob/main/docs/gcp.md)).
+The Enterprise version supports all neoclouds, AWS, Azure, further Google Cloud
+services, and custom infrastructure.
 
 [Quick start](https://github.com/akaliutau/skyrun/blob/main/docs/quickstart.md) · [Examples](https://github.com/akaliutau/skyrun/blob/main/docs/examples.md) ·
 [Configuration](https://github.com/akaliutau/skyrun/blob/main/docs/configuration.md) · [File sync](https://github.com/akaliutau/skyrun/blob/main/docs/synchronization.md) ·

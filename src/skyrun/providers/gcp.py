@@ -31,6 +31,8 @@ from skyrun.session import StopRequests, wait_for_result
 LOCAL_METADATA = MODAL_METADATA | {"detached.json"}
 RUNTIME_FILES = (*MODAL_RUNTIME, "remote/vm.py")
 CHUNK_SIZE = 1024 * 1024
+# Builds VM environments. Bump deliberately: the version is part of every environment hash.
+UV_VERSION = "0.13.8"
 
 
 def _json_bytes(value):
@@ -69,6 +71,7 @@ def environment_hash(config, source):
         image["pip_packages"],
         image["apt_packages"],
         version("pathspec"),
+        UV_VERSION,
     )
 
 
@@ -98,18 +101,19 @@ fi
         else ""
     )
     install = '"$UV" pip install --quiet --python "$E/bin/python"'
+    installer = f"https://astral.sh/uv/{UV_VERSION}/install.sh"
     return f"""set -eu
 R={root}
 E="$R/envs/{name}"
-mkdir -p "$R/envs" "$R/bin"
+U="$R/uv/{UV_VERSION}"
+mkdir -p "$R/envs" "$U"
 exec 9>"$R/envs/.lock"
 flock 9
 [ -f "$E/.complete" ] && exit 0
-{apt}UV=$(command -v uv || echo "$R/bin/uv")
+{apt}UV="$U/uv"
 if [ ! -x "$UV" ]; then
-  {{ curl -LsSf https://astral.sh/uv/install.sh || wget -qO- https://astral.sh/uv/install.sh; }} \\
-    | env UV_INSTALL_DIR="$R/bin" UV_NO_MODIFY_PATH=1 INSTALLER_NO_MODIFY_PATH=1 sh >/dev/null
-  UV="$R/bin/uv"
+  {{ curl -LsSf {installer} || wget -qO- {installer}; }} \\
+    | env UV_INSTALL_DIR="$U" UV_NO_MODIFY_PATH=1 INSTALLER_NO_MODIFY_PATH=1 sh >/dev/null
 fi
 rm -rf "$E"
 "$UV" venv --quiet --python {shlex.quote(image["python_version"])} "$E"
@@ -178,8 +182,8 @@ class Machine:
         self.project = self.settings["project"] or self._config_value("project")
         self.zone = self.settings["zone"] or self._config_value("compute/zone")
         self.started = False
-        self.argv = None
-        self.sockets = None
+        self.argv = self.mode = self.sockets = None
+        self.error = ""
 
     def _config_value(self, name):
         value = self.gcloud("config", "get-value", name, json_output=False).strip()
@@ -237,51 +241,79 @@ class Machine:
             options.append("--internal-ip")
         return options
 
+    def _options(self):
+        return [
+            "-T",
+            *("-o", "BatchMode=yes", "-o", "ControlMaster=auto"),
+            *("-o", f"ControlPath={self.sockets}/%C", "-o", "ControlPersist=60"),
+            *("-o", "ServerAliveInterval=15", "-o", "ConnectTimeout=20"),
+            *("-o", "LogLevel=ERROR"),
+            *self.settings["ssh_flags"],
+        ]
+
+    def _direct(self):
+        """The exact ssh argv gcloud would run, or None if its output cannot be used."""
+        output = self.gcloud(
+            "compute", "ssh", self.name, *self._ssh_options(), "--dry-run", json_output=False
+        )
+        try:
+            argv = shlex.split(output.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            return None
+        argv = [a for a in argv if a not in {"-t", "-T"}]
+        if len(argv) < 2 or argv[-1].startswith("-"):
+            return None
+        return [*argv[:-1], *self._options(), argv[-1]]
+
+    def _fallback(self):
+        return [
+            self.settings["gcloud"], "compute", "ssh", self.name, *self._ssh_options(),
+            "--quiet", "--verbosity=error", "--project=" + self.project,
+        ]  # fmt: skip
+
     def connect(self):
-        """gcloud resolves keys, user, host aliases, and IAP; plain ssh reuses one connection."""
-        if self.argv is not None:
+        """Prefer plain multiplexed ssh resolved by gcloud; else run every call through gcloud."""
+        if self.mode is not None:
             return
         self.sockets = tempfile.mkdtemp(prefix="skyrun-ssh-")
-        error = ""
-        for attempt in range(8):
-            command = self.gcloud(
-                "compute", "ssh", self.name, *self._ssh_options(), "--dry-run", json_output=False
-            )
-            argv = [
-                a for a in shlex.split(command.strip().splitlines()[-1]) if a not in {"-t", "-T"}
-            ]
-            destination = argv.pop()
-            self.argv = [
-                *argv,
-                "-T",
-                *("-o", "BatchMode=yes", "-o", "ControlMaster=auto"),
-                *("-o", f"ControlPath={self.sockets}/%C", "-o", "ControlPersist=60"),
-                *("-o", "ServerAliveInterval=15", "-o", "ConnectTimeout=20"),
-                *("-o", "LogLevel=ERROR"),
-                *self.settings["ssh_flags"],
-                destination,
-            ]
-            result = self._run("true")
-            if result.returncode == 0:
+        for _ in range(8):
+            if self._try("ssh", self._direct()):
                 return
-            error = result.stderr.decode(errors="replace").strip()[-500:]
-            if attempt == 0:
-                # Let gcloud publish keys and record host keys, then use the fast path again.
-                self.gcloud(
-                    "compute", "ssh", self.name, *self._ssh_options(), "--command", "true",
-                    json_output=False, check=False,
-                )  # fmt: skip
-            else:
-                time.sleep(5)
-        self.argv = None
+            # gcloud publishes keys and records host keys; then the fast path usually works.
+            if self._try("gcloud", self._fallback()):
+                if self._try("ssh", self._direct()):
+                    return
+                self.argv, self.mode = self._fallback(), "gcloud"
+                print("Note: using gcloud compute ssh for each VM command (slower).", flush=True)
+                return
+            time.sleep(5)
+        self.argv = self.mode = None
         raise ProviderError(
-            f"cannot reach VM {self.name} over ssh: {error}\n"
+            f"cannot reach VM {self.name} over ssh: {self.error}\n"
             f"Try: gcloud compute ssh {self.name} {' '.join(self._ssh_options())} --troubleshoot"
         )
 
+    def _try(self, mode, argv):
+        if argv is None:
+            return False
+        self.argv, self.mode = argv, mode
+        try:
+            result = self._run("true")
+        except OSError as error:  # e.g. an unusable program in gcloud's dry-run output
+            self.error = str(error)
+            return False
+        self.error = result.stderr.decode(errors="replace").strip()[-500:]
+        return result.returncode == 0
+
+    def _command(self, script):
+        command = "sh -c " + shlex.quote(script)
+        if self.mode == "gcloud":
+            return [*self.argv, "--command", command, "--", *self._options()]
+        return [*self.argv, command]
+
     def _run(self, script, data=None):
         return subprocess.run(
-            [*self.argv, "sh -c " + shlex.quote(script)],
+            self._command(script),
             input=data,
             stdin=None if data is not None else subprocess.DEVNULL,
             capture_output=True,
@@ -299,7 +331,7 @@ class Machine:
 
     def popen(self, script, **options):
         return subprocess.Popen(
-            [*self.argv, "sh -c " + shlex.quote(script)],
+            self._command(script),
             stdin=subprocess.DEVNULL,
             start_new_session=True,
             **options,
@@ -324,15 +356,15 @@ class Machine:
             return False
 
     def close(self):
-        if self.argv is not None:
-            with contextlib.suppress(OSError):
+        if self.mode == "ssh":
+            with contextlib.suppress(OSError, subprocess.TimeoutExpired):
                 subprocess.run(
                     [*self.argv[:-1], "-O", "exit", self.argv[-1]],
                     capture_output=True,
                     start_new_session=True,
                     timeout=10,
                 )
-            self.argv = None
+        self.argv = self.mode = None
         if self.sockets:
             shutil.rmtree(self.sockets, ignore_errors=True)
             self.sockets = None

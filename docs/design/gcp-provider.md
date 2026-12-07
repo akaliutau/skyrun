@@ -21,6 +21,15 @@ OpenSSH 9.6.
   `skyrun runs` is not implemented (open question 6).
 - **Exit codes.** `stop_after` is applied after the download. `preempted` uses
   exit code 1 (open question 7, as proposed).
+- **Pinned uv.** Skyrun installs uv `UV_VERSION` (0.13.8) from its versioned
+  installer into `<root>/uv/<version>/` and never uses another uv on the VM. The
+  version is part of the environment hash, so changing it rebuilds environments
+  on purpose. Environments are built in place with a `.complete` marker, not
+  renamed (§5.1), so console scripts keep valid paths.
+- **ssh fallback.** If the `--dry-run` output can't be used, or direct ssh fails
+  while `gcloud compute ssh` works, every command runs through
+  `gcloud compute ssh --command … -- <ssh options>`. After `gcloud` has set up
+  keys and host keys, the direct path is tried once more first.
 - **Provider name.** `gcp` (open question 1, as proposed). Disconnects keep the
   run going (open question 2, as proposed).
 

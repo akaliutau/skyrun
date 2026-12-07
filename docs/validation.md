@@ -19,6 +19,13 @@ packaged hello example plus a counting script with a checkpoint on Ctrl-C:
 | SIGKILL client, then `skyrun attach` | `20261207T002736Z-0afdbf945fe2` | Run continued on the VM; attach replayed recent output and followed to `completed`, exit 0, 60 s |
 | `skyrun download` | first run above | 4 files recovered to a new directory in 5.4 s, no workload |
 
+Follow-up on 2026-12-07, on a fresh e2-small VM (deleted afterwards):
+
+| Live check | Run ID | Observed result |
+| --- | --- | --- |
+| Pinned uv on a fresh VM | `20261207T005501Z-d4a21e6e3a21` | uv 0.13.8 installed to `~/.skyrun/uv/0.13.8/` and built the environment; direct ssh used; exit 0; 35.5 s total |
+| Forced ssh fallback + SIGINT | `20261207T005617Z-3ab1bf739a87` | A gcloud wrapper made `--dry-run` output unusable; fallback note printed; live output and stop went through `gcloud compute ssh`; checkpoint at step 199; `canceled`, exit 130 |
+
 Not yet validated live: GPU VMs, Spot preemption on real hardware (the shutdown
 race in design §9.2), IAP tunnelling, Secret Manager secrets, and
 `start`/`stop_after` against a real VM (all covered offline).

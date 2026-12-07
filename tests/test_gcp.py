@@ -15,7 +15,14 @@ import pytest
 from skyrun.config import _normalize
 from skyrun.errors import ConfigError, ProviderError
 from skyrun.manifest import snapshot
-from skyrun.providers.gcp import GcpProvider, check_gpu, extract_artifacts
+from skyrun.providers.gcp import (
+    UV_VERSION,
+    GcpProvider,
+    check_gpu,
+    environment_hash,
+    environment_script,
+    extract_artifacts,
+)
 from skyrun.runner import attach, make_spec, run, stop
 
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="the VM side targets Linux")
@@ -35,7 +42,15 @@ elif args[:3] == ["compute", "instances", "start"]:
 elif args[:3] == ["compute", "instances", "stop"]:
     state["instance"]["status"] = "TERMINATED"
 elif args[:2] == ["compute", "ssh"] and "--dry-run" in args:
-    print(sys.executable, os.environ["FAKE_SSH"], "-t", "user@vm")
+    if os.environ.get("FAKE_DRY_RUN") == "unusable":
+        print("Would run: (output format changed)")
+    else:
+        print(sys.executable, os.environ["FAKE_SSH"], "-t", "user@vm")
+elif args[:2] == ["compute", "ssh"]:
+    import subprocess
+    command = args[args.index("--command") + 1]
+    ssh_args = args[args.index("--") + 1:] if "--" in args else []
+    sys.exit(subprocess.run([sys.executable, os.environ["FAKE_SSH"], *ssh_args, "user@vm", command]).returncode)
 elif args[:3] == ["compute", "operations", "list"]:
     print(json.dumps(state.get("operations", [])))
 json.dump(state, open(path, "w"))
@@ -77,9 +92,11 @@ def vm(tmp_path, monkeypatch):
     home.mkdir()
     (bin_dir / "gcloud").write_text(f"#!{sys.executable}\n{GCLOUD}")
     (bin_dir / "fake_ssh.py").write_text(SSH)
-    (bin_dir / "uv").write_text(UV)
-    for name in ("gcloud", "uv"):
-        (bin_dir / name).chmod(0o755)
+    uv = home / ".skyrun" / "uv" / UV_VERSION / "uv"  # where Skyrun installs its pinned uv
+    uv.parent.mkdir(parents=True)
+    uv.write_text(UV)
+    uv.chmod(0o755)
+    (bin_dir / "gcloud").chmod(0o755)
     state = tmp_path / "gcloud.json"
     instance = {"name": "box", "status": "RUNNING", "scheduling": {}, "guestAccelerators": []}
     state.write_text(json.dumps({"instance": instance, "calls": []}))
@@ -166,6 +183,29 @@ def test_run_streams_downloads_syncs_and_reuses_cache(vm, gcp_config, project, c
     assert second.status == "completed"
     assert "uploaded 1 new content blobs" in output  # only the synced state.json changed
     assert "Preparing VM environment" not in output
+
+
+def test_unusable_dry_run_falls_back_to_gcloud_ssh(vm, gcp_config, project, monkeypatch, capsys):
+    monkeypatch.setenv("FAKE_DRY_RUN", "unusable")
+    (project / "main.py").write_text("print('via gcloud', flush=True)\nopen('outputs/x', 'w')\n")
+    result = run(gcp_config())
+    output = capsys.readouterr().out
+    assert result.status == "completed"
+    assert "using gcloud compute ssh for each VM command" in output
+    assert "via gcloud" in output
+    assert (result.directory / "outputs/x").exists()
+
+
+def test_environment_uses_the_pinned_uv(gcp_config, project, monkeypatch, tmp_path):
+    config = gcp_config()
+    source = snapshot(config, tmp_path / "snapshot")
+    script = environment_script(config, source, '"$HOME"/.skyrun', "name")
+    assert f"https://astral.sh/uv/{UV_VERSION}/install.sh" in script
+    assert f'U="$R/uv/{UV_VERSION}"' in script
+    assert "command -v uv" not in script
+    before = environment_hash(config, source)
+    monkeypatch.setattr("skyrun.providers.gcp.UV_VERSION", "0.0.1")
+    assert environment_hash(config, source) != before
 
 
 def test_stopped_vm_is_started_and_stopped_by_policy(vm, gcp_config):

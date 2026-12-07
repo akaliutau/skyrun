@@ -23,8 +23,9 @@ gcloud compute ssh my-box --zone europe-west1-b --command true   # verify access
 ```
 
 Requirements on the VM: Linux with `sh`, `tar`, GNU coreutils/findutils, `flock`,
-and internet access (Skyrun installs [uv](https://docs.astral.sh/uv/) under the
-remote root if it is missing). The NVIDIA driver is needed for GPU runs. Missing
+and internet access. Skyrun installs its own pinned [uv](https://docs.astral.sh/uv/)
+(currently 0.13.8) under `remote_root/uv/<version>/` and ignores any other uv on
+the VM. The NVIDIA driver is needed for GPU runs. Missing
 `image.apt_packages` are installed with passwordless `sudo`, if available.
 
 ## Configuration
@@ -81,12 +82,23 @@ skyrun download RUN_ID [--sync]        # recover files; starts the VM if allowed
 | Second run while one is active | Refused ("VM busy"), unless `concurrent_runs = true` |
 | Spot preemption | The notice (~30 s) triggers a graceful stop with `preemption_grace_seconds`. Status `preempted`, exit 1. Recover with `skyrun download`, then rerun to resume from your checkpoints. Checkpointing on preemption is best effort, so save checkpoints periodically on Spot |
 
+## Connection
+
+Skyrun asks `gcloud compute ssh --dry-run` for the exact ssh command, then runs
+plain ssh over one shared connection, so each VM command takes milliseconds. If
+that output can't be used (for example after a `gcloud` change) or direct ssh
+fails while `gcloud compute ssh` works, Skyrun prints
+`Note: using gcloud compute ssh for each VM command (slower)`. It then runs every
+command through `gcloud`: slower (about 1–2 s per command), but the behaviour is
+the same.
+
 ## On the VM
 
 Everything lives under `remote_root` (default `~/.skyrun`). Inspect it with
 ordinary tools (`gcloud compute ssh my-box`):
 
 ```text
+~/.skyrun/uv/<version>/            Skyrun's pinned uv
 ~/.skyrun/runtime/<hash>/          Skyrun's remote module (one per Skyrun version)
 ~/.skyrun/envs/<hash>/             cached uv environments
 ~/.skyrun/<app>/source/blobs/      content-addressed source cache

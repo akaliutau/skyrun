@@ -34,6 +34,9 @@ compute; they do not establish live deployment or GPU validation for every pair.
 - Spot VMs: preemption notices become a short graceful stop with status
   `preempted`; `[gcp].provisioning` can require Spot or standard VMs.
 - `ProviderError` for provider and transport failures with recovery guidance.
+- VM environments are built with a pinned uv (0.13.8, part of the environment
+  hash). If `gcloud compute ssh --dry-run` output is unusable, Skyrun falls back
+  to `gcloud compute ssh` for every command.
 
 ### Unchanged
 

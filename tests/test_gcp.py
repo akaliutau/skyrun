@@ -196,7 +196,7 @@ def test_unusable_dry_run_falls_back_to_gcloud_ssh(vm, gcp_config, project, monk
     assert (result.directory / "outputs/x").exists()
 
 
-def test_environment_uses_the_pinned_uv(gcp_config, project, monkeypatch, tmp_path):
+def test_environment_uses_the_pinned_uv(gcp_config, monkeypatch, tmp_path):
     config = gcp_config()
     source = snapshot(config, tmp_path / "snapshot")
     script = environment_script(config, source, '"$HOME"/.skyrun', "name")

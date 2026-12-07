@@ -86,7 +86,6 @@ def launch(root, app, run_id, concurrent=False):
             pass_fds=descriptors,
         )
     (control / "pid").write_text(f"{process.pid}\n")
-    print(json.dumps({"pid": process.pid}), flush=True)
 
 
 def _watch_preemption(event):
@@ -143,10 +142,9 @@ def runner(root, app, run_id):
         deadline = time.monotonic() + 60
         while initial_command is None and time.monotonic() < deadline:
             commands = read_commands()
-            initial_command = commands[0] if commands else None
-            if preempted.is_set():
-                initial_command = "interrupt"
-            time.sleep(0.1)
+            initial_command = "interrupt" if preempted.is_set() else next(iter(commands), None)
+            if initial_command is None:
+                time.sleep(0.1)
 
         def poll_control():
             nonlocal preempted_at

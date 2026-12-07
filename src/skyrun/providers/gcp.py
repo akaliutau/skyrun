@@ -178,8 +178,9 @@ class Machine:
     def __init__(self, config):
         self.settings = config["gcp"]
         self.name = self.settings["instance"]
-        self.project = None
-        self.project = self.settings["project"] or self._config_value("project")
+        self.project = self.settings["project"]
+        if not self.project:
+            self.project = self._config_value("project")
         self.zone = self.settings["zone"] or self._config_value("compute/zone")
         self.started = False
         self.argv = self.mode = self.sockets = None
@@ -192,7 +193,7 @@ class Machine:
             raise ConfigError(f"set gcp.{key} or run: gcloud config set {name} VALUE")
         return value
 
-    def gcloud(self, *args, json_output=True, check=True):
+    def gcloud(self, *args, json_output=True):
         argv = [self.settings["gcloud"], *args, "--quiet", "--verbosity=error"]
         if self.project:
             argv.append("--project=" + self.project)
@@ -210,7 +211,7 @@ class Machine:
             raise ConfigError(
                 "Google Cloud CLI not found; install gcloud or set gcp.gcloud"
             ) from error
-        if check and result.returncode:
+        if result.returncode:
             raise ProviderError(
                 f"gcloud {' '.join(args[:3])} failed: {result.stderr.strip()[-800:]}"
             )
@@ -221,7 +222,7 @@ class Machine:
 
     def ensure_running(self):
         info = self.describe()
-        if info["status"] in {"TERMINATED", "STOPPED"} and self.settings["start"] == "if-stopped":
+        if info["status"] == "TERMINATED" and self.settings["start"] == "if-stopped":
             print(f"Starting VM {self.name} ({self.zone})", flush=True)
             self.gcloud("compute", "instances", "start", self.name, "--zone", self.zone)
             self.started = True
@@ -267,9 +268,15 @@ class Machine:
 
     def _fallback(self):
         return [
-            self.settings["gcloud"], "compute", "ssh", self.name, *self._ssh_options(),
-            "--quiet", "--verbosity=error", "--project=" + self.project,
-        ]  # fmt: skip
+            self.settings["gcloud"],
+            "compute",
+            "ssh",
+            self.name,
+            *self._ssh_options(),
+            "--quiet",
+            "--verbosity=error",
+            "--project=" + self.project,
+        ]
 
     def connect(self):
         """Prefer plain multiplexed ssh resolved by gcloud; else run every call through gcloud."""
@@ -350,7 +357,7 @@ class Machine:
                     self.zone,
                     "--filter",
                     f"operationType=compute.instances.preempted AND targetLink~/{self.name}$",
-                )  # fmt: skip
+                )
             )
         except Exception:
             return False
@@ -481,7 +488,8 @@ class GcpProvider:
         try:
             result = self._run(config, source, spec, destination)
         except BaseException:
-            self.machine and self.machine.close()
+            if self.machine is not None:
+                self.machine.close()
             raise
         if result.get("canceled_before_start"):
             self._finish(config)
@@ -648,7 +656,13 @@ rmdir "$T\"""",
         if policy == "always" or (policy == "if-started" and machine.started):
             print(f"Stopping VM {machine.name}", flush=True)
             machine.gcloud(
-                "compute", "instances", "stop", machine.name, "--zone", machine.zone, "--async",
+                "compute",
+                "instances",
+                "stop",
+                machine.name,
+                "--zone",
+                machine.zone,
+                "--async",
                 json_output=False,
-            )  # fmt: skip
+            )
         machine.close()

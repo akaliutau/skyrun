@@ -1,6 +1,6 @@
 # Design: Google Cloud provider on Compute Engine VMs (`provider = "gcp"`)
 
-Status: **implemented (v1)** on branch `feature/gcp-provider-design`. The user
+Status: **implemented (v1)**. The user
 guide is [docs/gcp.md](../gcp.md), and live results are in
 [validation](../validation.md). Checked against Google Cloud SDK 594.0.1 and
 OpenSSH 9.6.
@@ -211,14 +211,15 @@ a running VM is a few seconds.
 ### 5.1 The environment (the "image")
 
 - `env-hash = sha256(python_version, frozen requirements bytes, pip_packages,
-  pathspec version)`. It is built in `<root>/envs/.tmp-<hash>`, then renamed to
-  `<root>/envs/<hash>`, under a flock, so concurrent clients never see a
-  half-built env.
-- `uv` installs the requested CPython (python-build-standalone), which honors
-  `image.python_version` independently of the VM's system Python. If `uv` is
-  missing, the bootstrap installs it under `<root>/bin` with
-  `python3 -m pip install --user uv`. If the VM has no internet access, it fails
-  with a clear message.
+  apt_packages, pathspec version, uv version)`. The env is built in place at
+  `<root>/envs/<hash>` under a flock and marked usable by a `.complete` file
+  only at the end, so concurrent clients never use a half-built env. Building in
+  place keeps the paths in console scripts valid.
+- Skyrun's pinned uv (`UV_VERSION`) is installed from its versioned installer
+  into `<root>/uv/<version>/`. Any other uv on the VM is ignored. uv installs
+  the requested CPython (python-build-standalone), which honors
+  `image.python_version` independently of the VM's system Python. If the VM has
+  no internet access, the build fails with the installer's error.
 - `apt_packages` are checked with `dpkg -s`. Missing ones are installed with
   `sudo -n apt-get install -y`. If passwordless sudo is unavailable, Skyrun fails
   and lists the packages for the user to install. Recorded per hash.

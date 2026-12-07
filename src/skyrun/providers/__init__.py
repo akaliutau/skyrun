@@ -21,6 +21,10 @@ def get_provider(name) -> Provider:
         from skyrun.providers.modal import ModalProvider
 
         return ModalProvider()
+    if name == "gcp":
+        from skyrun.providers.gcp import GcpProvider
+
+        return GcpProvider()
     matches = list(entry_points(group="skyrun.providers", name=name))
     if len(matches) != 1:
         detail = "not installed" if not matches else "registered by multiple packages"

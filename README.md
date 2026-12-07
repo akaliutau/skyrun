@@ -94,6 +94,19 @@ For Skyrun 0.1.3–0.1.5, pin the SDK in the same Python environment:
 python -m pip install 'modal==1.3.1'
 ```
 
+## Google Cloud VMs
+
+`provider = "gcp"` runs the same commands on a Compute Engine VM you own, driven
+by the `gcloud` CLI and ssh. On a VM, runs survive client disconnects:
+`skyrun attach RUN_ID` reconnects, and `skyrun stop RUN_ID` stops a run from any
+terminal. Environments, source blobs, and caches stay warm on the VM disk. GPU
+type, Spot, and secrets are configured on the VM by you. See the
+[GCP guide](https://github.com/akaliutau/skyrun/blob/main/docs/gcp.md).
+
+```bash
+pip install 'skyrun[gcp]'   # no extra Python dependencies; needs gcloud on PATH
+```
+
 ## Quick start
 
 The hello example uses CPU and the Python standard library. Expect

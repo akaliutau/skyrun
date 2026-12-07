@@ -16,6 +16,10 @@ an absolute or relative local run parent without changing configuration.
 
 ## Dedicated configuration
 
+The example below uses Modal. For `provider = "gcp"` (Compute Engine VMs), the
+`[gcp]` table and how `[run]`/`[image]` apply to a VM are described in
+[gcp.md](gcp.md); `[modal]` is ignored there.
+
 ```toml
 provider = "modal"
 

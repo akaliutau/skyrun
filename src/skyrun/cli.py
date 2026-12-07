@@ -14,7 +14,7 @@ from skyrun.config import load_config
 from skyrun.errors import ConfigError, SyncConflict
 from skyrun.manifest import snapshot
 from skyrun.paths import PROJECT_LOCK_NAME, atomic_write, checked_root
-from skyrun.runner import download, make_spec, run
+from skyrun.runner import attach, download, make_spec, run, stop
 
 
 class LightGreyStream:
@@ -83,11 +83,11 @@ def main(argv=None):
         return 0
     if argv and argv[0] == "run":
         argv.pop(0)
-    elif argv and argv[0] == "download":
-        argv[0] = "--download"
+    elif argv and argv[0] in {"download", "attach", "stop"}:
+        argv[0] = "--" + argv[0]
     parser = argparse.ArgumentParser(
         prog="skyrun",
-        description="Run ordinary project code on cloud compute. Subcommands: init, run, download.",
+        description="Run ordinary project code on cloud compute. Subcommands: init, run, download, attach, stop.",
         epilog="Example: skyrun run --gpu L4 -- python train.py",
     )
     parser.add_argument("--version", action="version", version=f"skyrun {__version__}")
@@ -114,6 +114,13 @@ def main(argv=None):
         "--download", metavar="RUN_ID", help="recover committed files without allocating compute"
     )
     parser.add_argument(
+        "--attach", metavar="RUN_ID", help="reconnect to a detached run (gcp), then download"
+    )
+    parser.add_argument(
+        "--stop", metavar="RUN_ID", help="request a graceful stop of a detached run (gcp)"
+    )
+    parser.add_argument("--force", action="store_true", help="with stop: kill the workload now")
+    parser.add_argument(
         "--sync", action="store_true", help="also apply selected files when recovering a run"
     )
     parser.add_argument(
@@ -130,8 +137,10 @@ def main(argv=None):
     parser.add_argument("--debug", action="store_true", help="show Python tracebacks for failures")
     parser.add_argument("command", nargs=argparse.REMAINDER, help="argv to execute, after --")
     args = parser.parse_args(argv)
-    if args.dry_run and args.download:
-        parser.error("--dry-run and --download cannot be combined")
+    if sum(map(bool, (args.dry_run, args.download, args.attach, args.stop))) > 1:
+        parser.error("choose one of --dry-run, download, attach, or stop")
+    if args.force and not args.stop:
+        parser.error("--force applies only to stop")
     if args.sync and args.no_sync:
         parser.error("--sync and --no-sync cannot be combined")
     command = args.command[1:] if args.command[:1] == ["--"] else args.command
@@ -153,6 +162,19 @@ def main(argv=None):
             conflict=args.sync_conflict,
         )
         return 0
+    if args.attach or args.stop:
+        if args.command:
+            parser.error("attach and stop do not accept a workload command")
+        if args.stop:
+            stop(args.stop, config, force=args.force)
+            return 0
+        return attach(
+            args.attach,
+            config,
+            output_dir=args.output_dir,
+            sync=not args.no_sync,
+            conflict=args.sync_conflict,
+        ).returncode
     if args.dry_run:
         with tempfile.TemporaryDirectory(prefix="skyrun-dry-run-") as directory:
             extra = [args.output_dir] if args.output_dir is not None else []

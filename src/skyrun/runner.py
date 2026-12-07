@@ -10,6 +10,7 @@ from pathlib import Path
 
 from skyrun import __version__
 from skyrun.config import Config, load_config
+from skyrun.errors import ConfigError
 from skyrun.manifest import file_hash, snapshot
 from skyrun.paths import atomic_write, checked_root, inside, validate_run_id
 from skyrun.providers import get_provider
@@ -117,19 +118,53 @@ def run(
             flush=True,
         )
         result = adapter.run(config, source, spec, destination)
-        atomic_write(destination / "result.json", [json.dumps(result, indent=2).encode() + b"\n"])
-        report = None
-        if not result.get("canceled_before_start"):
-            adapter.download(config, run_id, destination)
-            if sync and config["sync"]["bidirectional"]:
-                report = apply_sync(
-                    config.project, destination, conflict=conflict, selections=spec["bidirectional"]
-                )
-        print(
-            f"{result['status']}: exit {result['returncode']}, {result['elapsed_seconds']}s",
-            flush=True,
-        )
-        return RunResult(run_id, destination, result, report)
+        return _complete(adapter, config, spec, destination, result, sync, conflict)
+
+
+def _complete(adapter, config, spec, destination, result, sync, conflict):
+    """Record the result, download saved files, and apply selected changes."""
+    run_id = spec["run_id"]
+    atomic_write(destination / "result.json", [json.dumps(result, indent=2).encode() + b"\n"])
+    report = None
+    if not result.get("canceled_before_start"):
+        adapter.download(config, run_id, destination)
+        if sync and spec["bidirectional"]:
+            report = apply_sync(
+                config.project, destination, conflict=conflict, selections=spec["bidirectional"]
+            )
+    print(
+        f"{result['status']}: exit {result['returncode']}, {result['elapsed_seconds']}s",
+        flush=True,
+    )
+    return RunResult(run_id, destination, result, report)
+
+
+def _optional(adapter, config, name):
+    method = getattr(adapter, name, None)
+    if not callable(method):
+        raise ConfigError(f"{name} is not supported by provider {config['provider']!r}")
+    return method
+
+
+def attach(run_id, config=None, *, output_dir=None, sync=True, conflict="error") -> RunResult:
+    """Reconnect to a detached run, follow it to the end, then download and sync like run()."""
+    config = _config(config)
+    run_id = validate_run_id(run_id)
+    if conflict not in {"error", "local", "remote"}:
+        raise ValueError("sync conflict policy must be error, local, or remote")
+    destination = inside(_local_root(config, output_dir), run_id)
+    destination.mkdir(parents=True, exist_ok=True)
+    adapter = get_provider(config["provider"])
+    result = _optional(adapter, config, "attach")(config, run_id, destination)
+    spec = json.loads((destination / "submitted.json").read_text(encoding="utf-8"))
+    return _complete(adapter, config, spec, destination, result, sync, conflict)
+
+
+def stop(run_id, config=None, *, force=False):
+    """Request a graceful (or forced) stop of a run from any terminal."""
+    config = _config(config)
+    adapter = get_provider(config["provider"])
+    _optional(adapter, config, "stop")(config, validate_run_id(run_id), force=force)
 
 
 def download(run_id, config=None, *, output_dir=None, sync=False, conflict="error") -> Path:

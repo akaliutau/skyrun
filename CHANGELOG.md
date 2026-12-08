@@ -7,6 +7,7 @@ the provider extension contract may evolve between minor releases before 1.0.
 
 | Skyrun | Modal SDK | Status |
 | --- | --- | --- |
+| 0.2.0 | 1.3.1–1.3.5, 1.4.3, 1.5.5, 1.6.3 | Offline regression suite checked against each listed SDK version |
 | 0.1.9 | 1.3.1–1.3.5, 1.4.3, 1.5.5, 1.6.3 | Offline regression suite checked against each listed SDK version |
 | 0.1.6–0.1.8 | 1.3.1–1.3.5 | Declared dependency range excludes Modal 1.4+ |
 | 0.1.3–0.1.5 | 1.3.1 | Known working baseline; pin Modal when using these releases |
@@ -18,7 +19,7 @@ For those Skyrun releases, `python -m pip install 'modal==1.3.1'` is the workaro
 The compatibility checks use the installed SDK without cloud credentials or
 compute; they do not establish live deployment or GPU validation for every pair.
 
-## Unreleased — Azure VM provider (preview)
+## Released — Azure VM provider (preview)
 
 ### Added
 
@@ -36,7 +37,7 @@ compute; they do not establish live deployment or GPU validation for every pair.
 - Modal and GCP code, configuration, and behavior. The `[azure]` table is
   validated only when `provider = "azure"`.
 
-## Unreleased — Google Cloud VM provider
+## Released — Google Cloud VM provider
 
 ### Added
 
@@ -61,7 +62,7 @@ compute; they do not establish live deployment or GPU validation for every pair.
 - Modal configuration, behavior, and dry-run specs. The `[gcp]` table is validated
   only when `provider = "gcp"`.
 
-## 0.1.9 — Unreleased
+## 0.1.9 — Released
 
 ### Fixed
 

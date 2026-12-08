@@ -45,6 +45,22 @@ DEFAULTS = {
         "preemption_grace_seconds": 25,
         "gcloud": "gcloud",
     },
+    "azure": {
+        "instance": None,
+        "resource_group": None,
+        "subscription": None,
+        "start": "if-stopped",
+        "stop_after": "never",
+        "address": "public",
+        "user": None,
+        "ssh_flags": [],
+        "remote_root": "~/.skyrun",
+        "secrets": {},
+        "concurrent_runs": False,
+        "provisioning": "any",
+        "preemption_grace_seconds": 10,
+        "az": "az",
+    },
     "image": {
         "python_version": "3.11",
         "apt_packages": ["git"],
@@ -152,9 +168,10 @@ def validate(data):
         r"[a-z][a-z0-9_-]*", data["provider"]
     ):
         raise ConfigError("provider must be a lowercase provider name")
-    for name in ("app_name", "gpu"):
-        if not isinstance(run[name], str) or not run[name] or "\x00" in run[name]:
-            raise ConfigError(f"run.{name} must be a nonempty string")
+    if not isinstance(run["app_name"], str) or not run["app_name"] or "\x00" in run["app_name"]:
+        raise ConfigError("run.app_name must be a nonempty string")
+    if not isinstance(run["gpu"], str) or "\x00" in run["gpu"]:
+        raise ConfigError('run.gpu must be a string; "" means no GPU')
     cpu = run["cpu"]
     if (
         isinstance(cpu, bool)
@@ -238,6 +255,8 @@ def validate(data):
         raise ConfigError("modal.environment_name must be a nonempty string")
     if data["provider"] == "gcp":
         validate_gcp(data)
+    if data["provider"] == "azure":
+        validate_azure(data)
 
 
 def validate_gcp(data):
@@ -286,6 +305,61 @@ def validate_gcp(data):
         raise ConfigError("run.app_name must be a plain name for provider gcp")
     if data["image"]["base_image"] is not None:
         raise ConfigError("image.base_image does not apply to provider gcp; the VM is the base")
+
+
+def validate_azure(data):
+    """Only checked for provider = "azure"; the VM itself is created and owned by the user."""
+    azure = data["azure"]
+    for key, pattern in (
+        ("instance", r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}"),
+        ("resource_group", r"[-\w.()]{0,89}[-\w()]"),
+    ):
+        if not isinstance(azure[key], str) or not re.fullmatch(pattern, azure[key]):
+            raise ConfigError(f"azure.{key} must name an existing VM {key.replace('_', ' ')}")
+    subscription = azure["subscription"]
+    if subscription is not None and (
+        not isinstance(subscription, str) or not subscription or "\x00" in subscription
+    ):
+        raise ConfigError("azure.subscription must be a subscription ID or name")
+    user = azure["user"]
+    if user is not None and (
+        not isinstance(user, str) or not re.fullmatch(r"[a-z_][a-z0-9_-]*", user)
+    ):
+        raise ConfigError("azure.user must be a Linux user name")
+    for key, choices in (
+        ("start", {"if-stopped", "never"}),
+        ("stop_after", {"never", "if-started", "always"}),
+        ("address", {"public", "private"}),
+        ("provisioning", {"any", "spot", "standard"}),
+    ):
+        if azure[key] not in choices:
+            raise ConfigError(f"azure.{key} must be one of: {', '.join(sorted(choices))}")
+    if not isinstance(azure["concurrent_runs"], bool):
+        raise ConfigError("azure.concurrent_runs must be true or false")
+    _strings(azure["ssh_flags"], "azure.ssh_flags")
+    root = azure["remote_root"]
+    if (
+        not isinstance(root, str)
+        or not re.fullmatch(r"~?(/[A-Za-z0-9_.-]+)+", root)
+        or any(part in {".", ".."} for part in root.split("/"))
+    ):
+        raise ConfigError("azure.remote_root must be an absolute or ~/ path of plain names")
+    secrets = azure["secrets"]
+    if not isinstance(secrets, dict) or any(
+        not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key)
+        or not isinstance(value, str)
+        or not re.fullmatch(r"[A-Za-z0-9-]{3,24}/[A-Za-z0-9-]{1,127}(/[A-Za-z0-9]+)?", value)
+        for key, value in secrets.items()
+    ):
+        raise ConfigError('azure.secrets must map variable names to "vault/secret[/version]"')
+    # Azure gives ~14 s eviction notice; the runner needs the rest to commit artifacts.
+    _positive_int(azure["preemption_grace_seconds"], "azure.preemption_grace_seconds", 12)
+    if not isinstance(azure["az"], str) or not azure["az"]:
+        raise ConfigError("azure.az must be a command name or path")
+    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", data["run"]["app_name"]):
+        raise ConfigError("run.app_name must be a plain name for provider azure")
+    if data["image"]["base_image"] is not None:
+        raise ConfigError("image.base_image does not apply to provider azure; the VM is the base")
 
 
 def discover(start=None):

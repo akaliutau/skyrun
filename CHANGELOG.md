@@ -18,6 +18,24 @@ For those Skyrun releases, `python -m pip install 'modal==1.3.1'` is the workaro
 The compatibility checks use the installed SDK without cloud credentials or
 compute; they do not establish live deployment or GPU validation for every pair.
 
+## Unreleased — Azure VM provider (preview)
+
+### Added
+
+- `provider = "azure"`: run on a user-owned Azure VM through `az` and multiplexed
+  ssh, as a preview of the Enterprise version. Commands, live output, Ctrl-C,
+  detach/attach/stop, downloads, sync, and VM environments behave as on GCP.
+  `stop_after` deallocates the VM. Secrets come from Key Vault through the VM's
+  managed identity. Spot eviction notices (Scheduled Events) trigger a short
+  graceful stop; `[azure].preemption_grace_seconds` defaults to 10 (max 12).
+- `run.gpu = ""` (and `--gpu ""`) means no GPU for every provider; `cpu` and
+  `none` still work.
+
+### Unchanged
+
+- Modal and GCP code, configuration, and behavior. The `[azure]` table is
+  validated only when `provider = "azure"`.
+
 ## Unreleased — Google Cloud VM provider
 
 ### Added

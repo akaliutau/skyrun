@@ -25,6 +25,10 @@ def get_provider(name) -> Provider:
         from skyrun.providers.gcp import GcpProvider
 
         return GcpProvider()
+    if name == "azure":
+        from skyrun.providers.azure import AzureProvider
+
+        return AzureProvider()
     matches = list(entry_points(group="skyrun.providers", name=name))
     if len(matches) != 1:
         detail = "not installed" if not matches else "registered by multiple packages"

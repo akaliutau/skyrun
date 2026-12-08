@@ -16,16 +16,17 @@ an absolute or relative local run parent without changing configuration.
 
 ## Dedicated configuration
 
-The example below uses Modal. For `provider = "gcp"` (Compute Engine VMs), the
-`[gcp]` table and how `[run]`/`[image]` apply to a VM are described in
-[gcp.md](gcp.md); `[modal]` is ignored there.
+The example below uses Modal. For `provider = "gcp"` (Compute Engine VMs) and
+`provider = "azure"` (Azure VMs), the `[gcp]` and `[azure]` tables and how
+`[run]`/`[image]` apply to a VM are described in [gcp.md](gcp.md) and
+[azure.md](azure.md); `[modal]` is ignored there.
 
 ```toml
 provider = "modal"
 
 [run]
 app_name = "my-training"
-gpu = "T4"                     # cpu, L4, A100-80GB, H100:2, ...
+gpu = "T4"                     # "" (no GPU), L4, A100-80GB, H100:2, ...
 cpu = 1
 memory_mib = 4096
 timeout_seconds = 600

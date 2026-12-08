@@ -4,6 +4,8 @@ import pytest
 
 from skyrun.config import _normalize, discover, load_config
 from skyrun.errors import ConfigError
+from skyrun.manifest import snapshot
+from skyrun.runner import make_spec
 
 
 def test_defaults_are_applied_without_mutating_configuration():
@@ -106,3 +108,11 @@ def test_invalid_toml_has_actionable_error(tmp_path):
     path.write_text("[run\ngpu =\n")
     with pytest.raises(ConfigError, match="cannot load configuration"):
         load_config(path)
+
+
+@pytest.mark.parametrize("gpu", ["", "cpu", "none"])
+def test_empty_gpu_means_no_gpu_for_every_provider(config_factory, tmp_path, gpu):
+    config = config_factory({"run": {"gpu": gpu}})
+    assert make_spec(config, snapshot(config, tmp_path / "s"), "run-1")["gpu_request"] is None
+    with pytest.raises(ConfigError, match='"" means no GPU'):
+        _normalize({"run": {"gpu": 4}})

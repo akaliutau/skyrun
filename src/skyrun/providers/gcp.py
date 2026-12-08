@@ -470,6 +470,8 @@ class Attachment:
 
 
 class GcpProvider:
+    section = "gcp"  # config table named in user-facing messages
+
     def __init__(self):
         self.machine = None
 
@@ -588,7 +590,7 @@ rmdir "$T\"""",
                 atomic_write(destination / "interrupted.json", _json_bytes({"status": "preempted"}))
                 raise ProviderError(
                     f"VM was preempted. Files stay on its disk: 'skyrun download {run_id}' "
-                    "(starts it if gcp.start = if-stopped); rerun to resume from checkpoints."
+                    f"(starts it if {self.section}.start = if-stopped); rerun to resume from checkpoints."
                 ) from error
             if attachment.runner_lost:
                 raise ProviderError(

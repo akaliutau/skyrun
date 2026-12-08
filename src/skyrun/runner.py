@@ -67,7 +67,7 @@ def make_spec(config, source, run_id):
         "terminal": workload["terminal"],
         "terminal_columns": terminal.columns,
         "terminal_rows": terminal.lines,
-        "gpu_request": None if run["gpu"].lower() in {"cpu", "none"} else run["gpu"],
+        "gpu_request": None if run["gpu"].lower() in {"", "cpu", "none"} else run["gpu"],
         "cpu": run["cpu"],
         "memory_mib": run["memory_mib"],
         "cache_volume": modal["cache_volume"],

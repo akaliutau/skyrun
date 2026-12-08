@@ -102,7 +102,7 @@ def main(argv=None):
         type=Path,
         help="explicit project folder to upload (relative to current directory)",
     )
-    parser.add_argument("--gpu", help="GPU type/count, e.g. T4 or H100:2; cpu for no GPU")
+    parser.add_argument("--gpu", help='GPU type/count, e.g. T4 or H100:2; "" for no GPU')
     parser.add_argument("--timeout", type=int, help="workload budget in seconds")
     parser.add_argument("--output-dir", type=Path, help="local parent directory for run artifacts")
     parser.add_argument(
@@ -114,10 +114,10 @@ def main(argv=None):
         "--download", metavar="RUN_ID", help="recover committed files without allocating compute"
     )
     parser.add_argument(
-        "--attach", metavar="RUN_ID", help="reconnect to a detached run (gcp), then download"
+        "--attach", metavar="RUN_ID", help="reconnect to a detached run (gcp, azure), then download"
     )
     parser.add_argument(
-        "--stop", metavar="RUN_ID", help="request a graceful stop of a detached run (gcp)"
+        "--stop", metavar="RUN_ID", help="request a graceful stop of a detached run (gcp, azure)"
     )
     parser.add_argument("--force", action="store_true", help="with stop: kill the workload now")
     parser.add_argument(

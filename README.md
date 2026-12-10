@@ -1,9 +1,10 @@
-<div align="center">
 # Skyrun
-  <img src="https://raw.githubusercontent.com/akaliutau/skyrun/main/docs/assets/skyrun-logo.svg" alt="SKYRUN" width="50%" />
-**Run your projects on cloud compute.**
-</div>
+<p align="center">
+  <img src="https://raw.githubusercontent.com/akaliutau/skyrun/main/docs/assets/skyrun-logo.svg" alt="SKYRUN" width="75%" />
+</p>
 
+
+**Run your projects on cloud compute.**
 
 [![CI](https://github.com/akaliutau/skyrun/actions/workflows/ci.yml/badge.svg)](https://github.com/akaliutau/skyrun/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/)

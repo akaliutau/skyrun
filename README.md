@@ -1,6 +1,6 @@
-# Skyrun
+<div align="center">
 
-<p align="center"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 260" width="100%" role="img" aria-label="SKYRUN">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 260" width="100%" role="img" aria-label="SKYRUN">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0%" stop-color="#070D1D"/>
@@ -49,9 +49,11 @@
       <path d="M318-32h11l30 34v-34h11v48h-11l-30-34v34h-11Z"/>
     </g>
   </g>
-</svg></p>
+</svg>
 
+#Skyrun
 **Run your projects on cloud compute.**
+</div>
 
 [![CI](https://github.com/akaliutau/skyrun/actions/workflows/ci.yml/badge.svg)](https://github.com/akaliutau/skyrun/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/)

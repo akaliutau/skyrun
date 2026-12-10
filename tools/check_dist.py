@@ -35,6 +35,8 @@ def check(directory):
         "skyrun/providers/gcp.py",
         "skyrun/remote/azure_vm.py",
         "skyrun/providers/azure.py",
+        "skyrun/remote/brev_vm.py",
+        "skyrun/providers/brev.py",
         "skyrun/examples/hello/main.py",
         "skyrun/examples/hello/skyrun.toml",
         "skyrun/examples/hello/.modalignore",

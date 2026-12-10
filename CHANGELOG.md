@@ -19,6 +19,17 @@ For those Skyrun releases, `python -m pip install 'modal==1.3.1'` is the workaro
 The compatibility checks use the installed SDK without cloud credentials or
 compute; they do not establish live deployment or GPU validation for every pair.
 
+## Unreleased — NVIDIA Brev provider
+
+### Added
+
+- `provider = "brev"`: run on a user-owned NVIDIA Brev instance through the `brev`
+  CLI and multiplexed ssh. Commands, live output, Ctrl-C, detach/attach/stop,
+  downloads, sync, and environments behave as on GCP. The instance's disk is the
+  cache: environments, source blobs, and model caches survive `stop_after` restarts.
+  Secrets come from `brev secrets`, read on the client and delivered for one run.
+  Skyrun never creates or deletes instances.
+
 ## Released — Azure VM provider (preview)
 
 ### Added

@@ -114,10 +114,14 @@ def main(argv=None):
         "--download", metavar="RUN_ID", help="recover committed files without allocating compute"
     )
     parser.add_argument(
-        "--attach", metavar="RUN_ID", help="reconnect to a detached run (gcp, azure), then download"
+        "--attach",
+        metavar="RUN_ID",
+        help="reconnect to a detached run (gcp, azure, brev), then download",
     )
     parser.add_argument(
-        "--stop", metavar="RUN_ID", help="request a graceful stop of a detached run (gcp, azure)"
+        "--stop",
+        metavar="RUN_ID",
+        help="request a graceful stop of a detached run (gcp, azure, brev)",
     )
     parser.add_argument("--force", action="store_true", help="with stop: kill the workload now")
     parser.add_argument(

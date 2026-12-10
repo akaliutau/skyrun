@@ -29,6 +29,10 @@ def get_provider(name) -> Provider:
         from skyrun.providers.azure import AzureProvider
 
         return AzureProvider()
+    if name == "brev":
+        from skyrun.providers.brev import BrevProvider
+
+        return BrevProvider()
     matches = list(entry_points(group="skyrun.providers", name=name))
     if len(matches) != 1:
         detail = "not installed" if not matches else "registered by multiple packages"

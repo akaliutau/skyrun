@@ -61,6 +61,17 @@ DEFAULTS = {
         "preemption_grace_seconds": 10,
         "az": "az",
     },
+    "brev": {
+        "instance": None,
+        "org": None,
+        "start": "if-stopped",
+        "stop_after": "never",
+        "ssh_flags": [],
+        "remote_root": "~/.skyrun",
+        "secrets": {},
+        "concurrent_runs": False,
+        "brev": "brev",
+    },
     "image": {
         "python_version": "3.11",
         "apt_packages": ["git"],
@@ -257,6 +268,8 @@ def validate(data):
         validate_gcp(data)
     if data["provider"] == "azure":
         validate_azure(data)
+    if data["provider"] == "brev":
+        validate_brev(data)
 
 
 def validate_gcp(data):
@@ -360,6 +373,52 @@ def validate_azure(data):
         raise ConfigError("run.app_name must be a plain name for provider azure")
     if data["image"]["base_image"] is not None:
         raise ConfigError("image.base_image does not apply to provider azure; the VM is the base")
+
+
+def validate_brev(data):
+    """Only checked for provider = "brev"; the instance itself is created and owned by the user."""
+    brev = data["brev"]
+    name = r"[A-Za-z0-9][A-Za-z0-9_.-]*"
+    if not isinstance(brev["instance"], str) or not re.fullmatch(name, brev["instance"]):
+        raise ConfigError("brev.instance must name an existing Brev instance")
+    org = brev["org"]
+    if org is not None and (not isinstance(org, str) or not re.fullmatch(name, org)):
+        raise ConfigError("brev.org must be an organization name")
+    for key, choices in (
+        ("start", {"if-stopped", "never"}),
+        ("stop_after", {"never", "if-started", "always"}),
+    ):
+        if brev[key] not in choices:
+            raise ConfigError(f"brev.{key} must be one of: {', '.join(sorted(choices))}")
+    if not isinstance(brev["concurrent_runs"], bool):
+        raise ConfigError("brev.concurrent_runs must be true or false")
+    if brev["concurrent_runs"] and brev["stop_after"] != "never":
+        raise ConfigError('brev.concurrent_runs requires stop_after = "never"; it stops other runs')
+    _strings(brev["ssh_flags"], "brev.ssh_flags")
+    root = brev["remote_root"]
+    if (
+        not isinstance(root, str)
+        or not re.fullmatch(r"~?(/[A-Za-z0-9_.-]+)+", root)
+        or any(part in {".", ".."} for part in root.split("/"))
+    ):
+        raise ConfigError("brev.remote_root must be an absolute or ~/ path of plain names")
+    secrets = brev["secrets"]
+    if not isinstance(secrets, dict) or any(
+        not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key)
+        or not isinstance(value, str)
+        or not re.fullmatch(name, value)
+        for key, value in secrets.items()
+    ):
+        raise ConfigError("brev.secrets must map variable names to Brev secret names")
+    if not isinstance(brev["brev"], str) or not brev["brev"]:
+        raise ConfigError("brev.brev must be a command name or path")
+    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", data["run"]["app_name"]):
+        raise ConfigError("run.app_name must be a plain name for provider brev")
+    if data["image"]["base_image"] is not None:
+        raise ConfigError(
+            "image.base_image does not apply to provider brev; "
+            "choose it with brev create --container-image"
+        )
 
 
 def discover(start=None):

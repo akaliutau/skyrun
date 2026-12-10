@@ -6,7 +6,7 @@
 [![Python](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](https://github.com/akaliutau/skyrun/blob/main/LICENSE)
 
-Skyrun allows to smoothly execute your project on Modal, Google Cloud, or Azure CPU
+Skyrun allows to smoothly execute your project on Modal, Google Cloud, Azure, or NVIDIA Brev CPU
 and GPU compute, streams live terminal output, and downloads saved files. Optional
 bidirectional sync brings selected changes back into your working project. 
 Your scripts need no cloud SDK imports or runner decorators.
@@ -18,7 +18,9 @@ NOTE: this is the community version. It supports Modal (since 0.1.0), Google
 Cloud Compute Engine VMs (`provider = "gcp"`, see the
 [GCP guide](https://github.com/akaliutau/skyrun/blob/main/docs/gcp.md)), and, as a
 preview of the Enterprise version, Azure VMs (`provider = "azure"`, see the
-[Azure guide](https://github.com/akaliutau/skyrun/blob/main/docs/azure.md)).
+[Azure guide](https://github.com/akaliutau/skyrun/blob/main/docs/azure.md)),
+and NVIDIA Brev instances (`provider = "brev"`, see the
+[Brev guide](https://github.com/akaliutau/skyrun/blob/main/docs/brev.md)).
 The Enterprise version supports all neoclouds, AWS, full Azure, further Google
 Cloud services, and custom infrastructure.
 
@@ -124,6 +126,18 @@ become a short graceful stop. See the
 
 ```bash
 pip install 'skyrun[azure]'   # no extra Python dependencies; needs az on PATH
+```
+
+## NVIDIA Brev
+
+`provider = "brev"` runs the same commands on a Brev instance you create with the
+`brev` CLI, driven by plain ssh, with the same detach, attach, and stop behavior as
+GCP. Keep reusing one instance: its disk caches environments, source, and models,
+so a stopped instance restarts in about a minute and needs no rebuild. See the
+[Brev guide](https://github.com/akaliutau/skyrun/blob/main/docs/brev.md).
+
+```bash
+pip install 'skyrun[brev]'   # no extra Python dependencies; needs brev on PATH
 ```
 
 ## Quick start

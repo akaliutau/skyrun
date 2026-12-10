@@ -52,9 +52,10 @@ regular local files. See [sync semantics](synchronization.md).
 | `manifest.py` | Ignore policy, bounded staging, file modes, hashes, deterministic bundles |
 | `locking.py` | Local OS project lock shared by source snapshots and sync application |
 | `runner.py` | Provider-neutral orchestration, run records, Python API |
-| `providers/` | Adapter protocol, entry-point discovery, built-in Modal and GCP (Compute Engine VM) adapters |
+| `providers/` | Adapter protocol, entry-point discovery, built-in Modal, GCP, Azure, and Brev adapters |
 | `remote/engine.py` | POSIX subprocess, PTY/pipes, process-group cleanup, harvest |
 | `remote/app.py` | Modal handshake, verified source reconstruction, Volume commits |
+| `remote/brev_vm.py` | Brev wrapper around `remote/vm.py`: one-shot secret intake |
 | `remote/vm.py` | GCP VM detached runner, framed attach stream, cancel, preemption handling |
 | `session.py` | Local signals, raw output decoding, startup and stop handshake |
 | `sync.py` | Selected-file harvesting, integrity validation, local conflict handling |
@@ -62,7 +63,7 @@ regular local files. See [sync semantics](synchronization.md).
 
 ## Adding a provider
 
-Modal and GCP (`gcp`, Compute Engine VMs) are the shipped backends. Third-party packages can expose another provider
+Modal, GCP (`gcp`, Compute Engine VMs), Azure (`azure`), and NVIDIA Brev (`brev`) are the shipped backends. Third-party packages can expose another provider
 without changing core source scanning or local sync policy:
 
 ```toml
@@ -88,7 +89,7 @@ class MyProvider:
 
 Set `provider = "mycloud"` in configuration and place backend-specific values in
 `[provider_options]`. Duplicate registrations and missing methods fail explicitly.
-The `modal` and `gcp` names are reserved for the built-in backends. `Snapshot.archive()` offers
+The `modal`, `gcp`, `azure`, and `brev` names are reserved for the built-in backends. `Snapshot.archive()` offers
 a deterministic in-memory ZIP for backends that prefer a bundle; the Modal
 adapter streams missing content blobs instead.
 

@@ -16,10 +16,11 @@ an absolute or relative local run parent without changing configuration.
 
 ## Dedicated configuration
 
-The example below uses Modal. For `provider = "gcp"` (Compute Engine VMs) and
-`provider = "azure"` (Azure VMs), the `[gcp]` and `[azure]` tables and how
-`[run]`/`[image]` apply to a VM are described in [gcp.md](gcp.md) and
-[azure.md](azure.md); `[modal]` is ignored there.
+The example below uses Modal. For `provider = "gcp"` (Compute Engine VMs),
+`provider = "azure"` (Azure VMs), and `provider = "brev"` (NVIDIA Brev instances),
+the `[gcp]`, `[azure]`, and `[brev]` tables and how `[run]`/`[image]` apply to a
+machine you own are described in [gcp.md](gcp.md), [azure.md](azure.md), and
+[brev.md](brev.md); `[modal]` is ignored there.
 
 ```toml
 provider = "modal"

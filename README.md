@@ -1,6 +1,6 @@
 # Skyrun
 <p align="center">
-  <img src="https://raw.githubusercontent.com/akaliutau/skyrun/main/docs/assets/skyrun-logo.svg" alt="SKYRUN" width="75%" />
+  <img src="https://raw.githubusercontent.com/akaliutau/skyrun/main/docs/assets/skyrun-logo.svg" alt="SKYRUN" width="60%" />
 </p>
 
 

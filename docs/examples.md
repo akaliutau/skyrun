@@ -71,7 +71,7 @@ outputs/generated.txt      Generated text
 The script pins `Qwen/Qwen2.5-0.5B-Instruct` to revision
 `7ae557604adf67be50417f59c2c2f167def9a775`, uses safetensors, and disables remote
 code. It requests CUDA by default, generates at most 48 tokens, and has a
-600-second workload budget. Model files persist under `/cache`; they are not
+600-second workload budget. Model files persist in the remote model cache (`HF_HOME`); they are not
 bundled into Skyrun or downloaded into your run artifacts. The checkpoint's
 [model card and license](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct/tree/7ae557604adf67be50417f59c2c2f167def9a775)
 are separate from Skyrun's MIT license.

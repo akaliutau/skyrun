@@ -1,9 +1,9 @@
 """NVIDIA Brev implementation driven by the brev CLI and plain multiplexed ssh.
 
 The instance, its disk, and its secrets belong to the user: Skyrun never creates or
-deletes them. It starts or stops the instance only when configured to. Everything on
-the instance is shared with the GCP provider (skyrun.remote.vm, wrapped by
-skyrun.remote.brev_vm), and its disk is the cache that Modal keeps in Volumes.
+deletes them. It starts or stops the instance only when configured to. The instance side
+is skyrun.remote.vm, wrapped by skyrun.remote.brev_vm, and the instance's disk is the
+cache that Modal keeps in Volumes.
 """
 
 import json
@@ -14,11 +14,8 @@ import time
 from pathlib import Path
 
 from skyrun.errors import ConfigError, ProviderError
-from skyrun.paths import atomic_write, validate_run_id
-from skyrun.providers import azure, gcp
-from skyrun.providers.gcp import _json_bytes, _tar, digest, environment_hash, extract_artifacts
+from skyrun.providers import vm
 
-RUNTIME_FILES = (*gcp.RUNTIME_FILES, "remote/brev_vm.py")
 # All normal during boot and restart; RUNNING can precede the end of the build.
 BOOTING = {"DEPLOYING", "RUNNING", "STARTING", "STOPPING", "UNHEALTHY"}
 READY_TIMEOUT_SECONDS = 1200  # a new T4 took up to 553 s; above run.startup_timeout_seconds
@@ -28,18 +25,7 @@ BREV_ATTEMPTS = 4
 BREV_RETRY_SECONDS = 3
 
 
-def runtime_files():
-    package = Path(__file__).resolve().parents[1]
-    return [(name, (package / name).read_bytes()) for name in RUNTIME_FILES]
-
-
-def remote_root(config):
-    root = config["brev"]["remote_root"]
-    return '"$HOME"' + root[1:] if root.startswith("~") else root
-
-
 def check_gpu(request, info, detected):
-    """run.gpu is an assertion about the user's instance, checked with nvidia-smi."""
     if request is None:
         return
     name, _, count = request.partition(":")
@@ -63,17 +49,12 @@ def _ready(info):
     )
 
 
-class Machine(gcp.Machine):
-    """One user-owned instance: brev for control; the GCP machine's multiplexed ssh for the rest."""
+class Machine(vm.Machine):
+    section = "brev"
 
-    def __init__(self, config):
-        self.settings = config["brev"]
-        self.name = self.settings["instance"]
-        self.project = self.settings["org"] or "active-org"  # read by Attachment
-        self.zone = self.info = None
-        self.started = False
-        self.argv = self.mode = self.sockets = None
-        self.error = ""
+    @property
+    def identity(self):
+        return f"brev:{self.settings['org'] or 'active-org'}/{self.name}"
 
     def brev(self, *args, timeout=120):
         """brev can fail briefly (auth, EOF) and hung on an open stdin: bound and retry every call.
@@ -202,151 +183,51 @@ class Machine(gcp.Machine):
         return values
 
 
-class Attachment(gcp.Attachment):
-    def __init__(self, machine, root, app, run_id, offset=0):
-        super().__init__(machine, root, app, run_id, offset)
-        self.object_id = f"brev:{machine.project}/{machine.name}/{run_id}"
+class BrevProvider(vm.VmProvider):
+    machine_class = Machine
+    remote_module = "skyrun.remote.brev_vm"
+    runtime_files = (*vm.RUNTIME_FILES, "remote/brev_vm.py")
+    noun = "instance"
+    environment_label = "environment"
+    extra_probe = (
+        "docker ps -q --filter label=com.docker.compose.project 2>/dev/null"
+        " | head -1 | sed 's/^/compose=/'\n"
+    )
+    environment_script = staticmethod(vm.ubuntu_environment_script)
+    check_gpu = staticmethod(check_gpu)
 
-
-class BrevProvider(gcp.GcpProvider):
-    """The GCP flow (run, follow, reattach) with Brev control, settings, and remote module."""
-
-    section = "brev"
-
-    def _machine(self, config):
-        if self.machine is None:
-            self.machine = Machine(config)
-        return self.machine
-
-    def _run(self, config, source, spec, destination):
-        settings, app, run_id = config["brev"], config["run"]["app_name"], spec["run_id"]
-        machine, info = self._connected(config)
-        root = remote_root(config)
-        runtime = runtime_files()
-        runtime_name = digest(*(part for item in runtime for part in item))
-        env_name = environment_hash(config, source)
-        # nvidia-smi exists on CPU instances and prints its failure on stdout: names only on success.
-        probe = machine.ssh(
-            f"""R={root}; B="$R/{app}/source/blobs"; mkdir -p "$B"
-[ -f "$R/runtime/{runtime_name}/.complete" ] && echo runtime=1
-[ -f "$R/envs/{env_name}/.complete" ] && echo env=1
-names=$(nvidia-smi --query-gpu=name --format=csv,noheader 2>/dev/null) && printf '%s\\n' "$names" | sed 's/^/gpu=/'
-docker ps -q --filter label=com.docker.compose.project 2>/dev/null | head -1 | sed 's/^/compose=/'
-find "$B" -maxdepth 1 -type f -printf 'blob=%f %s\\n'
-"""
-        ).decode()
-        facts = [line.partition("=") for line in probe.splitlines()]
-        check_gpu(spec["gpu_request"], info, [v for k, _, v in facts if k == "gpu"])
+    def _check_host(self, spec, info, facts):
+        super()._check_host(spec, info, facts)
         if any(k == "compose" for k, _, _ in facts):
             print(
-                f"Warning: {machine.name} runs Compose: Skyrun runs on the host, "
+                f"Warning: {self.machine.name} runs Compose: Skyrun runs on the host, "
                 "not in your services.",
                 flush=True,
             )
-        if ("runtime", "=", "1") not in facts:
-            machine.ssh(
-                f"""set -e; D={root}/runtime/{runtime_name}; rm -rf "$D"; mkdir -p "$D/skyrun"
-tar -x -C "$D/skyrun"; touch "$D/.complete\"""",
-                _tar(runtime),
-            )
-        if ("env", "=", "1") not in facts:
-            print(f"Preparing environment {env_name[:12]} (first run for these dependencies)")
-            machine.ssh(azure.environment_script(config, source, root, env_name))
-        existing = dict(v.split() for k, _, v in facts if k == "blob")
-        missing = {
-            entry["sha256"]: source.project / entry["path"]
-            for entry in source.manifest["files"]
-            if existing.get(entry["sha256"]) != str(entry["bytes"])
-        }
-        if missing:
-            machine.ssh(
-                f"""set -e; B={root}/{app}/source/blobs; T=$(mktemp -d "$B/.incoming-XXXXXX")
-tar -x -C "$T"
-for f in "$T"/*; do n=${{f##*/}}
-  [ "$(sha256sum "$f" | cut -c1-64)" = "$n" ] || {{ echo "corrupt upload $n" >&2; rm -rf "$T"; exit 1; }}
-  mv -f "$f" "$B/$n"; done
-rmdir "$T\"""",
-                _tar((name, path.read_bytes()) for name, path in sorted(missing.items())),
-            )
-        print(f"Source cache: uploaded {len(missing)} new content blobs", flush=True)
-        if settings["secrets"]:
+
+    def _deliver_secrets(self, config, run_id):
+        if config["brev"]["secrets"]:
             # Never in spec, which is copied to run records. The runner reads and deletes this.
-            machine.ssh(
-                f'set -e; umask 077; D={root}/{app}/secrets; mkdir -p "$D"; cat > "$D/{run_id}"',
-                json.dumps(machine.read_secrets()).encode(),
+            directory = f"{self._root(config)}/{config['run']['app_name']}/secrets"
+            self.machine.ssh(
+                f'set -e; umask 077; D={directory}; mkdir -p "$D"; cat > "$D/{run_id}"',
+                json.dumps(self.machine.read_secrets()).encode(),
             )
-        concurrent = " --concurrent" if settings["concurrent_runs"] else ""
-        machine.ssh(
-            f'R={root}; PYTHONPATH="$R/runtime/{runtime_name}" exec "$R/envs/{env_name}/bin/python"'
-            f' -m skyrun.remote.brev_vm launch "$R" {app} {run_id}{concurrent}',
-            json.dumps(spec).encode(),
-        )
-        attachment = Attachment(machine, root, app, run_id)
-        atomic_write(destination / "call.json", _json_bytes({"call_id": attachment.object_id}))
-        return self._follow(attachment, spec, destination)
 
-    def attach(self, config, run_id, destination):
-        machine, _ = self._connected(config)
-        root, app = remote_root(config), config["run"]["app_name"]
-        submitted = destination / "submitted.json"
-        if not submitted.exists():
-            spec = machine.ssh(f"cat {root}/{app}/runs/{validate_run_id(run_id)}/spec.json")
-            atomic_write(submitted, [spec])
-        spec = json.loads(submitted.read_text())
-        print(f"Attached to {run_id}; showing the last 64 KiB of output first.", flush=True)
-        return self._follow(Attachment(machine, root, app, run_id, -65536), spec, destination)
-
-    def stop(self, config, run_id, *, force=False):
-        machine, _ = self._connected(config)
-        control = (
-            f"{remote_root(config)}/{config['run']['app_name']}/runs/{validate_run_id(run_id)}"
-        )
-        command = "kill" if force else "interrupt"
-        machine.ssh(
-            f'[ -d {control} ] || {{ echo "no run {run_id} on this instance" >&2; exit 3; }}\n'
-            f"printf '%s\\n' {command} >> {control}/commands"
-        )
-        machine.close()
-        print(f"{'Force' if force else 'Stop'} requested for {run_id}", flush=True)
-
-    def download(self, config, run_id, destination):
-        machine, _ = self._connected(config)
-        directory = f"{remote_root(config)}/{config['run']['app_name']}/artifacts/runs/{validate_run_id(run_id)}"
-        process = machine.popen(
-            f"[ -d {directory} ] || exit 3; tar -C {directory} -cf - .",
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-        )
+    def _stop_machine(self, config):
+        machine = self.machine
         try:
-            count = extract_artifacts(process.stdout, destination)
-        finally:
-            process.stdout.close()
-            error = process.stderr.read().decode(errors="replace").strip()
-            process.wait()
-        if process.returncode == 3 or (not process.returncode and not count):
-            raise FileNotFoundError(f"no committed files for {run_id} on instance {machine.name}")
-        if process.returncode:
-            raise ProviderError(f"artifact download failed: {error[-800:]}")
-        print(f"Downloaded {count} files to {destination}", flush=True)
-        self._finish(config)
-        return count
-
-    def _finish(self, config):
-        machine, policy = self.machine, config["brev"]["stop_after"]
-        if policy == "always" or (policy == "if-started" and machine.started):
-            try:
-                # Wait briefly: the runner that just finished may still hold the lock.
-                busy = machine.ssh(f"flock -w 5 {remote_root(config)}/lock true || echo busy")
-                if busy.strip():
-                    print(f"Instance {machine.name} is in use; not stopping it", flush=True)
-                else:
-                    print(f"Stopping instance {machine.name}", flush=True)
-                    machine.brev("stop", machine.name)
-            except ProviderError as error:
-                # About one GPU type in five cannot be stopped, and the run already succeeded.
-                print(
-                    f"Warning: could not stop {machine.name}; IT IS STILL BILLING. "
-                    f"Run: brev stop {machine.name}\n{error}",
-                    flush=True,
-                )
-        machine.close()
+            # Wait briefly: the runner that just finished may still hold the lock.
+            busy = machine.ssh(f"flock -w 5 {self._root(config)}/lock true || echo busy")
+            if busy.strip():
+                print(f"Instance {machine.name} is in use; not stopping it", flush=True)
+            else:
+                print(f"Stopping instance {machine.name}", flush=True)
+                machine.brev("stop", machine.name)
+        except ProviderError as error:
+            # About one GPU type in five cannot be stopped, and the run already succeeded.
+            print(
+                f"Warning: could not stop {machine.name}; IT IS STILL BILLING. "
+                f"Run: brev stop {machine.name}\n{error}",
+                flush=True,
+            )

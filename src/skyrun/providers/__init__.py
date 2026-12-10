@@ -12,7 +12,7 @@ class Provider(Protocol):
         ...
 
     def download(self, config, run_id, destination) -> int:
-        """Stream committed artifacts to the destination without allocating compute."""
+        """Stream committed artifacts to the destination without running the workload again."""
         ...
 
 

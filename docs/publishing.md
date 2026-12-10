@@ -1,8 +1,8 @@
 # Building and publishing Skyrun
 
-This repository is prepared for a `0.1.0` release but does not publish anything
-when installed or tested. The distribution name is `skyrun`, the import package is
-`skyrun`, and the console command is `skyrun`. The version is declared once in
+Installing or testing this repository publishes nothing. In the commands below, replace
+`X.Y.Z` with the version being released. The distribution name is `skyrun`, the import
+package is `skyrun`, and the console command is `skyrun`. The version is declared once in
 `pyproject.toml`; the package reads installed metadata.
 
 ## 1. Confirm project ownership and metadata
@@ -152,13 +152,13 @@ mixing project resolution across indexes:
 python -m venv /tmp/skyrun-testpypi
 source /tmp/skyrun-testpypi/bin/activate
 python -m pip install 'pathspec>=0.12.1,<2' 'modal>=1.3.1,<1.7'
-python -m pip install --index-url https://test.pypi.org/simple/ --no-deps 'skyrun==0.1.0'
+python -m pip install --index-url https://test.pypi.org/simple/ --no-deps 'skyrun==X.Y.Z'
 skyrun --version
 skyrun init /tmp/skyrun-installed-example --example hello
 skyrun --config /tmp/skyrun-installed-example/skyrun.toml --dry-run
 ```
 
-Use the exact candidate version if it differs from `0.1.0`. TestPyPI may remove
+TestPyPI may remove
 old test projects; it is for rehearsal, not the permanent installation source.
 
 ## 5. Publish to PyPI
@@ -168,8 +168,8 @@ date, and land the reviewed release commit. Create an annotated tag matching the
 version exactly:
 
 ```bash
-git tag -a v0.1.0 -m 'Skyrun 0.1.0'
-git push origin v0.1.0
+git tag -a vX.Y.Z -m 'Skyrun X.Y.Z'
+git push origin vX.Y.Z
 ```
 
 Create and publish a GitHub Release from that tag to trigger production
@@ -181,7 +181,7 @@ when requested, then verify the PyPI release files and metadata.
 Install from PyPI into a fresh environment and repeat the installed-example smoke:
 
 ```bash
-python -m pip install 'skyrun[modal]==0.1.0'
+python -m pip install 'skyrun[modal]==X.Y.Z'
 skyrun --version
 skyrun init hello --example hello
 skyrun --config hello/skyrun.toml --dry-run

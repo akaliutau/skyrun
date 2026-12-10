@@ -2,7 +2,8 @@
 
 Skyrun uploads a frozen copy of one project folder, executes an ordinary command
 on Modal, streams its output, and downloads saved files. Your scripts use normal
-Python and have no dependency on Skyrun or Modal.
+Python and have no dependency on Skyrun or Modal. To use a VM you own instead, see the
+[GCP](gcp.md), [Azure](azure.md), or [Brev](brev.md) guide.
 
 ## Install from this repository
 
@@ -21,9 +22,8 @@ On Windows, activate with `.venv\Scripts\activate`. If your environment is
 already authenticated with Modal, keep using those credentials. Skyrun does not
 copy local credentials or forward local environment variables.
 
-After a release has been published to PyPI, install it with
-`python -m pip install 'skyrun[modal]'`. Until then, use the repository install
-above. The core `skyrun` installation supports initialization and dry runs without
+To install the latest release from PyPI instead, use
+`python -m pip install 'skyrun[modal]'`. The core `skyrun` installation supports initialization and dry runs without
 the Modal SDK.
 
 ## Run the CPU hello example
@@ -59,8 +59,10 @@ skyrun run --gpu L4 --timeout 1800 -- python train.py --epochs 5
 ```
 
 Plain `skyrun init` writes configuration and ignore rules without adding a script.
-It refuses to overwrite existing files. Configure dependencies in the generated
-`skyrun.toml`, for example:
+It refuses to overwrite existing files. In the generated `skyrun.toml`, set
+`run.app_name` to a name of your own, because Volume names derive from it and projects
+that share a name share storage. Its `timeout_seconds` is 60, so raise it or pass
+`--timeout`. Configure dependencies there too, for example:
 
 ```toml
 [image]
@@ -132,7 +134,8 @@ skyrun download RUN_ID
 skyrun download RUN_ID --output-dir /tmp/recovered
 ```
 
-Recovery uses committed files on the configured artifact Volume and does not
-allocate compute. Keep the original volume name and Modal environment. Recovery
+On Modal, recovery uses committed files on the configured artifact Volume and does not
+allocate compute. Keep the original volume name and Modal environment. On a VM, it reads
+the VM's disk, so a stopped VM is started if its configuration allows it. Recovery
 downloads files by default; add `--sync` to apply selected changes to the project.
 See [configuration and operations](configuration.md) for controls and limits.

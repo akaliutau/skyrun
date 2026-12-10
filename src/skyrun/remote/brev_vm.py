@@ -1,12 +1,10 @@
 """Brev entry points: skyrun.remote.vm plus one-shot secret intake.
 
-Only launch and runner differ from GCP; attach and cancel run skyrun.remote.vm unchanged.
-No workload code imports this module, and it needs nothing beyond the standard library.
+attach and cancel run skyrun.remote.vm unchanged.
 """
 
 import json
 import os
-import subprocess
 import sys
 from pathlib import Path
 
@@ -35,13 +33,12 @@ def main(argv):
     if verb == "runner":
         runner(Path(root).resolve(), app, validate_run_id(run_id))
         return
-    if verb == "launch":
-        # A one-shot process: route the detached runner that vm.launch starts to this module.
-        popen = subprocess.Popen
-        subprocess.Popen = lambda args, **options: popen(
-            [*args[:2], "skyrun.remote.brev_vm", *args[3:]], **options
-        )
-    vm.main(argv)
+    try:
+        vm.main(argv, module="skyrun.remote.brev_vm")
+    except BaseException:
+        if verb == "launch":  # e.g. VM busy: no runner will read and delete the secrets
+            (Path(root) / app / "secrets" / validate_run_id(run_id)).unlink(missing_ok=True)
+        raise
 
 
 if __name__ == "__main__":

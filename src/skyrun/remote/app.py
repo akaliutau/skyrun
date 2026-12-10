@@ -28,7 +28,6 @@ def _verified_chunks(source, digest, expected_size, name):
 
 
 def materialize_source(manifest, blobs, destination):
-    """Reconstruct and verify an immutable source snapshot from content-addressed blobs."""
     canonical = json.dumps(manifest["files"], sort_keys=True, separators=(",", ":")).encode()
     if hashlib.sha256(canonical).hexdigest() != manifest["sha256"]:
         raise ValueError("source manifest failed integrity check")
@@ -98,7 +97,6 @@ def execute(spec, channel):
                 emit=emit,
             )
     except Exception as error:
-        # Transport/setup failures also leave a recoverable diagnostic record.
         metadata = artifact_path / "_runner"
         metadata.mkdir(parents=True, exist_ok=True)
         result = {

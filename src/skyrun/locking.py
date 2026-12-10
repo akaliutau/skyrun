@@ -1,5 +1,3 @@
-"""Operating-system locks for cooperating clients on a local project filesystem."""
-
 import errno
 import os
 import time
@@ -29,7 +27,7 @@ def project_lock(project):
     POSIX clients lock the directory inode, preserving read-only source support.
     Windows clients lock a persistent sidecar; deleting it would split the lock
     between different inodes. The kernel releases either lock on process exit.
-    This coordinates local clients, not writers on a remote Modal Volume.
+    This coordinates local clients, not writers on remote storage.
     """
     project = checked_root(project)
     project.mkdir(parents=True, exist_ok=True)

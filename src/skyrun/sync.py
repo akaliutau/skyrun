@@ -1,5 +1,3 @@
-"""Run-boundary, opt-in bidirectional sync without implicit overwrites or deletes."""
-
 import json
 import os
 import re
@@ -76,7 +74,7 @@ def _path_in_selection(relative, selections):
 
 
 def apply_sync(project, run_directory, *, conflict="error", selections=None):
-    """Apply changed files only. On conflict, preserve every local file and the baseline."""
+    """Apply changed files only. Conflicting local files are replaced only with conflict="remote"."""
     if conflict not in {"error", "local", "remote"}:
         raise ValueError("sync conflict policy must be error, local, or remote")
     run_directory = Path(run_directory)
@@ -106,7 +104,6 @@ def apply_sync(project, run_directory, *, conflict="error", selections=None):
 
 
 def _apply_sync(project, run_directory, manifest, *, conflict):
-    """Keep the full preflight, writes, modes, and report under one project lock."""
     project = checked_root(project)
     plan, conflicts, seen, blocked = [], [], set(), []
     for entry in manifest["files"]:

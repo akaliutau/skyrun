@@ -9,7 +9,7 @@ flowchart LR
     CLI[CLI or Python API] --> Config[Validated configuration]
     Config --> Source[Frozen source and SHA-256 manifest]
     Source --> Provider[Provider adapter]
-    Provider --> Cache[Content-addressed source Volume]
+    Provider --> Cache[Content-addressed source cache]
     Cache --> Worker[Isolated project workspace]
     Worker --> Process[Ordinary subprocess and process group]
     Process --> Logs[Live output and complete log]
@@ -31,10 +31,14 @@ print(result.run_id, result.status, result.returncode, result.directory)
 directory = download(result.run_id, config, output_dir="/tmp/recovered")
 ```
 
+For detached runs on VMs, `skyrun.runner` also has `attach(run_id, config)`, which returns
+a `RunResult` like `run()`, and `stop(run_id, config, force=False)`.
+
 `run()` accepts a `Config`, a configuration path, or discovery from the current
 directory. It returns `RunResult`, with raw metadata available as `.data` and
-optional `.sync_report`. Expected errors derive from `SkyrunError`, including
-`ConfigError` and `SyncConflict`. Normal workload failures return a nonzero result;
+optional `.sync_report`. Configuration, provider, and sync errors derive from
+`SkyrunError`: `ConfigError`, `ProviderError`, and `SyncConflict`. Invalid arguments raise
+`ValueError`, and downloading a run without committed files raises `FileNotFoundError`. Normal workload failures return a nonzero result;
 transport or configuration failures raise. `run()` uses process signal handlers
 and must run on the main thread. The API is synchronous.
 
@@ -48,15 +52,17 @@ regular local files. See [sync semantics](synchronization.md).
 
 | Module | Responsibility |
 | --- | --- |
-| `config.py` | Discovery, typed config container, defaults, validation |
+| `config.py` | Discovery, defaults, validation |
 | `manifest.py` | Ignore policy, bounded staging, file modes, hashes, deterministic bundles |
 | `locking.py` | Local OS project lock shared by source snapshots and sync application |
 | `runner.py` | Provider-neutral orchestration, run records, Python API |
 | `providers/` | Adapter protocol, entry-point discovery, built-in Modal, GCP, Azure, and Brev adapters |
+| `providers/vm.py` | Abstract `Machine` and `VmProvider` shared by the ssh-based adapters (GCP, Azure, Brev); knows no particular cloud |
 | `remote/engine.py` | POSIX subprocess, PTY/pipes, process-group cleanup, harvest |
 | `remote/app.py` | Modal handshake, verified source reconstruction, Volume commits |
+| `remote/azure_vm.py` | Azure wrapper around `remote/vm.py`: Key Vault secrets, Spot eviction notices |
 | `remote/brev_vm.py` | Brev wrapper around `remote/vm.py`: one-shot secret intake |
-| `remote/vm.py` | GCP VM detached runner, framed attach stream, cancel, preemption handling |
+| `remote/vm.py` | Detached VM runner for GCP, also called by the Azure and Brev wrappers; framed attach stream, cancel, preemption handling |
 | `session.py` | Local signals, raw output decoding, startup and stop handshake |
 | `sync.py` | Selected-file harvesting, integrity validation, local conflict handling |
 | `examples/` | Runnable projects included in wheel and source distributions |
@@ -86,6 +92,11 @@ class MyProvider:
         # Stream committed artifacts into destination; return file count.
         ...
 ```
+
+A provider whose runs survive a lost client can also implement
+`attach(config, run_id, destination) -> dict` and `stop(config, run_id, *, force=False)`.
+Without them, `skyrun attach` and `skyrun stop` report that the provider does not support
+them.
 
 Set `provider = "mycloud"` in configuration and place backend-specific values in
 `[provider_options]`. Duplicate registrations and missing methods fail explicitly.

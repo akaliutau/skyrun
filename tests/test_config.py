@@ -97,6 +97,29 @@ def test_invalid_config_fails_before_provider_contact(raw):
         _normalize(raw)
 
 
+def test_modal_rules_apply_only_to_modal(config_factory):
+    config = config_factory(
+        {"provider": "mycloud", "run": {"app_name": "my app"}, "modal": {"secrets": "unused"}}
+    )
+    with pytest.raises(ConfigError, match="modal.cache_volume"):
+        config.override(provider="modal")
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        {"provider": "gcp", "gcp": {"instance": "box"}},
+        {"provider": "azure", "azure": {"instance": "box", "resource_group": "rg"}},
+        {"provider": "brev", "brev": {"instance": "box"}},
+    ],
+)
+def test_24_hour_limit_applies_only_to_modal(config_factory, raw):
+    config = config_factory(raw).override(timeout=3 * 86400)
+    assert config["run"]["timeout_seconds"] == 3 * 86400
+    with pytest.raises(ConfigError, match="24 hours"):
+        config.override(provider="modal")
+
+
 def test_explicit_absolute_project(config_factory, tmp_path):
     folder = tmp_path / "elsewhere"
     folder.mkdir()

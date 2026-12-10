@@ -1,1 +1,1 @@
-"""Provider-independent POSIX worker and Modal entry point."""
+"""Provider-independent POSIX worker, and its Modal and VM entry points."""

@@ -1,4 +1,4 @@
-"""Infrastructure adapter. Workloads never import this module or Modal."""
+"""Runs the workload on the remote machine, for every provider."""
 
 import codecs
 import contextlib

@@ -1,5 +1,3 @@
-"""Shared path checks; this module uses only the Python standard library."""
-
 import os
 import re
 import tempfile
@@ -62,7 +60,6 @@ def validate_run_id(value):
 
 
 def atomic_write(target, chunks, *, before_replace=None):
-    """Stream bytes to a unique sibling temporary file and atomically replace."""
     target = Path(target)
     checked_root(target.parent)
     if target.is_symlink():

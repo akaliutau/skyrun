@@ -15,7 +15,7 @@ and GPU compute, streams live terminal output, and downloads saved files. Option
 bidirectional sync brings selected changes back into your working project. 
 Your scripts need no cloud SDK imports or runner decorators.
 
-The package exposes a CLI and Python API, with a provider interface for future
+The package exposes a CLI and Python API, with a provider interface for third-party
 backends. 
 
 NOTE: this is the community version. It supports Modal (since 0.1.0), Google
@@ -87,6 +87,7 @@ skyrun run
 | Skyrun | Modal SDK | Status |
 | --- | --- | --- |
 | 0.2.1 | 1.3.1–1.3.5, 1.4.3, 1.5.5, 1.6.3 | Offline regression suite checked against each listed SDK version |
+| 0.2.0 | 1.3.1–1.6.x | Declared dependency range |
 | 0.1.9 | 1.3.1–1.3.5, 1.4.3, 1.5.5, 1.6.3 | Offline regression suite checked against each listed SDK version |
 | 0.1.6–0.1.8 | 1.3.1–1.3.5 | Declared dependency range excludes Modal 1.4+ |
 | 0.1.3–0.1.5 | 1.3.1 | Known working baseline; pin Modal when using these releases |
@@ -99,7 +100,7 @@ stays quiet while Skyrun preserves live raw workload output, terminal progress
 bars, Ctrl-C handling, and artifact downloads. The checks above use real SDK
 image/function definitions and output management with cloud operations replaced;
 live deployment and GPU behavior require separate validation. See the
-[release notes](CHANGELOG.md) for details.
+[release notes](https://github.com/akaliutau/skyrun/blob/main/CHANGELOG.md) for details.
 
 For Skyrun 0.1.3–0.1.5, pin the SDK in the same Python environment:
 
@@ -179,7 +180,8 @@ samples as repository users. See [commands and expected outputs](https://github.
 ## Configuration
 
 Use `skyrun.toml` or `[tool.skyrun]` in `pyproject.toml`. Runtime resources belong
-under `[run]`; provider settings belong under `[modal]`. A typical configuration is:
+under `[run]`; provider settings belong under
+`[modal]`, `[gcp]`, `[azure]`, or `[brev]`. A typical configuration is:
 
 ```toml
 provider = "modal"
@@ -208,8 +210,8 @@ terminal = true
 Relative paths are based on the configuration directory; output paths and ignore
 rules are based on the project folder. Unspecified Volume names derive from the
 application name. Local environments and credentials are not copied. Configure
-workload variables in `[environment]` and private values through named Modal
-Secrets. See the [configuration reference](https://github.com/akaliutau/skyrun/blob/main/docs/configuration.md).
+workload variables in `[environment]` and private values through the
+provider's secrets. See the [configuration reference](https://github.com/akaliutau/skyrun/blob/main/docs/configuration.md).
 
 ## Optional bidirectional sync
 
@@ -242,7 +244,8 @@ overlap output directories. See [sync rules and resumable checkpoints](https://g
 
 Each invocation creates `runs/<run-id>/` with the submitted manifest, execution
 status, complete `_runner/console.log`, and configured output files. Model caches
-persist on a separate Volume. Source blobs use their own content-addressed Volume.
+and content-addressed source blobs persist too: in separate Volumes on Modal, or on
+the VM's disk.
 
 Press Ctrl-C once to request SIGINT and allow workload cleanup. A second press
 forces the workload to stop while the wrapper retrieves saved files. A third is
@@ -251,36 +254,36 @@ from `finally`; the runner cannot serialize an arbitrary model automatically.
 
 Normal exits preserve the command's exit code. Cancellation returns `130` and
 timeout returns `124`. A timeout includes the configured cleanup allowance.
-Recover committed files without allocating a GPU:
+Recover committed files without rerunning the workload. Modal needs no compute for
+this; a VM must be running, and is started if its configuration allows it:
 
 ```bash
 skyrun download RUN_ID
 skyrun download RUN_ID --output-dir /tmp/recovered
 ```
 
-The client is synchronous. Losing its connection is not a graceful stop request;
-a hard kill or preemption may leave only previously committed files. The output
+The client is synchronous. If it loses its connection, a run on a VM continues and
+`skyrun attach RUN_ID` reconnects. On Modal, a lost client may leave only previously
+committed files, as a hard kill or preemption may on any provider. The output
 stream supports terminal output and progress bars; it does not forward interactive
 stdin. See [operations and exit codes](https://github.com/akaliutau/skyrun/blob/main/docs/configuration.md).
 
 ## Architecture
 
-```
-                              LOCAL MACHINE                                              MODAL CONTAINER
+```text
+                           LOCAL MACHINE                                            MODAL CONTAINER OR YOUR VM
  ┌──────────────────────────────────────────────────────────────────┐        ┌────────────────────────────────────────┐
  │  CLI / SDK Entrypoint ($ skyrun --gpu A100 -- python train.py)   │        │   Remote Runner Engine                 │
  │  ─────────────────────────────────────────────────────────────   │        │   ───────────────────────────────────  │
- │  1. Parse Config (`pyproject.toml` or `skyrun.toml`)             │        │   1. Mount Artifact Volume             │
- │  2. Scan & Hash Source                                           │        │   2. Extract Source Bundle             │
- │  3. Pack In-Memory Zip/Tar Archive                               │        │   3. Set Up Process Group + PTY        │
- │  4. Invoke Remote Modal App                                      │ ────>  │   4. Execute Subprocess (eg.`train.py`)│
+ │  1. Parse Config (`pyproject.toml` or `skyrun.toml`)             │        │   1. Open Artifact Storage             │
+ │  2. Scan & Hash Source                                           │        │   2. Rebuild & Verify Source           │
+ │  3. Upload Source Files Missing Remotely (by SHA-256)            │        │   3. Set Up Process Group + PTY        │
+ │  4. Launch the Runner                                            │ ────>  │   4. Execute Subprocess (eg.`train.py`)│
  │                                                                  │        │   5. Catch Signals / Harvest Artifacts │
- │  5. Stream Live Logs / Terminal Output (PTY)                     │ <────  │   6. Save to `/artifacts/<run_id>/`    │
+ │  5. Stream Live Logs / Terminal Output (PTY)                     │ <────  │   6. Save to `artifacts/runs/<run_id>/`│
  │  6. Download Artifacts to `runs/<run_id>/`                       │        │                                        │
  └──────────────────────────────────────────────────────────────────┘        └────────────────────────────────────────┘
-
 ```
-
 
 ## Python API
 

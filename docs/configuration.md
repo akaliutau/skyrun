@@ -94,7 +94,9 @@ command = ["python", "train.py"]
 GPU strings/counts pass through to Modal. `cpu` or `none` requests no GPU.
 CPU must be positive; memory and timeouts must be positive integers. The workload
 timeout plus shutdown allowance plus 120 seconds for wrapper finalization must
-fit within Modal's 24-hour function limit. Shutdown allowance is 1–3,600 seconds.
+fit within Modal's 24-hour function limit. VM providers have no such limit: a run
+lasts up to `timeout_seconds`, and the VM bills throughout. Shutdown allowance is
+1–3,600 seconds.
 
 Dependencies come from a frozen, self-contained requirements file and optional
 `image.pip_packages`. Use `apt_packages` for operating-system libraries. A custom
@@ -105,8 +107,8 @@ caches the resulting image; see its [image guide](https://modal.com/docs/guide/i
 and [GPU guide](https://modal.com/docs/guide/gpu) for supported combinations.
 
 Skyrun deliberately uses `retries=0`: a failed training command must not execute a
-second time unexpectedly. A source cache lookup or artifact recovery does not
-allocate compute.
+second time unexpectedly. On Modal, a source cache lookup or artifact recovery does not
+allocate compute. On a VM provider, both need the VM running.
 
 ## Environment and secrets
 
@@ -115,8 +117,9 @@ children, override cache-path defaults, and are saved in run metadata. They do n
 configure image build steps or your local shell. Local environment variables are
 not automatically forwarded.
 
-For private values, create a Modal Secret and configure its name in
-`[modal].secrets`. Skyrun stores the names, not the secret values, in configuration.
+For private values on Modal, create a Modal Secret and configure its name in
+`[modal].secrets`. VM providers have their own `secrets` setting, described in their
+guides. Skyrun stores the names, not the secret values, in configuration.
 Your program can still expose secrets by printing them. Inspect specific variables
 with `skyrun --gpu cpu -- printenv MY_SETTING`; a full `printenv` includes every
 variable available to the workload and is retained in the console log.
@@ -132,11 +135,14 @@ interactive stdin or notebook widgets.
 The first Ctrl-C or SIGTERM sends SIGINT to the workload process group and allows
 `shutdown_grace_seconds` for cleanup. A second Ctrl-C requests a forced kill while
 the wrapper remains alive to commit and download files. A third is an emergency
-container cancellation. Cancellation while queued prevents the workload from
-starting. Timeouts use the same graceful cleanup allowance.
+cancellation. Cancellation while queued prevents the workload from starting. Timeouts use the same graceful cleanup allowance.
 
-The complete raw output goes to `_runner/console.log`. If the viewer falls behind,
-live-view bytes can be dropped; `stream_dropped_bytes` records the loss. The
+On GCP, Azure, and Brev, a run continues if the client disconnects. Use
+`skyrun attach RUN_ID` to follow it again and download its files, and
+`skyrun stop RUN_ID [--force]` to stop it from any terminal. Modal supports neither.
+
+The complete raw output goes to `_runner/console.log`. On Modal, if the viewer falls
+behind, live-view bytes can be dropped; `stream_dropped_bytes` records the loss. The
 persisted log keeps those bytes. Redirected launcher output contains no added
 color escapes; workload-authored terminal controls remain workload output.
 
@@ -145,9 +151,11 @@ color escapes; workload-authored terminal controls remain workload output.
 ```text
 runs/<run-id>/
   submitted.json           Frozen source, argv, resource budget and settings
-  call.json                Provider function-call ID
+  call.json                Provider call ID
   result.json              Local copy of execution status
   sync.json                Optional sync application report
+  interrupted.json         Only if the run ended without a result
+  detached.json            Only if the client lost a run that continues on a VM
   _runner/console.log      Full combined stdout/stderr
   _runner/source.json      Source manifest and hashes
   _runner/result.json      Remote execution record
@@ -159,6 +167,7 @@ runs/<run-id>/
 
 Normal completion preserves the command's exit code; signal exits follow
 `128 + signal`. User cancellation returns `130`; timeout returns `124`.
+A run stopped by a Spot preemption has status `preempted` and returns `1`.
 CLI configuration/usage errors return `2`; sync conflicts return `3`; other
 launcher/transport errors return `1`. A workload can itself return these numbers;
 use the saved status to distinguish causes. `workload_returncode` records the

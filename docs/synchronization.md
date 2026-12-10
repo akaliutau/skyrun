@@ -34,8 +34,8 @@ paths and hashes before uploading.
 Snapshots default to at most 1,024 source files and 64 MiB, with bounded chunked
 copying and SHA-256 computed from the frozen bytes. Executable bits are preserved.
 Files that change while being copied cause a retryable error. Requirements are
-frozen separately for image construction. Missing source blobs upload to a
-dedicated persistent Volume by content hash; repeated runs reuse identical
+frozen separately for building the remote environment. Missing source blobs upload by
+content hash to a dedicated Volume, or to the VM's disk; repeated runs reuse identical
 content, including files shared across snapshots. Reconstruction verifies every
 blob before starting the workload.
 
@@ -48,7 +48,7 @@ local_dir = "runs"
 ```
 
 Outputs start fresh on every run. The worker links these relative directories to
-the run's artifact Volume directory, so code uses paths such as
+the run's artifact directory, so code uses paths such as
 `outputs/metrics.json`. Existing local contents are excluded from source uploads.
 After execution, saved files download to `runs/<run-id>/`, including logs from
 failed or interrupted commands. Empty directories are not transported.
@@ -157,13 +157,14 @@ rather than repeatedly round-tripping them through the local project.
 ## Persistence limits
 
 Sync takes place at run boundaries and does not continuously mirror a running
-filesystem. Source edits take effect on the next run. A hard container kill,
-preemption, or client disconnect may leave only previously committed artifacts.
+filesystem. Source edits take effect on the next run. A hard kill or preemption, or on
+Modal a client disconnect, may leave only previously committed artifacts. On a VM the run
+continues after a disconnect; `skyrun attach RUN_ID` then applies its changes.
 No checkpointing mechanism can recover state that the workload has not saved.
-Source blobs, model caches, and artifacts persist until removed through Modal's
-Volume tools; Skyrun does not delete them automatically. Use distinct application
-and Volume names for unrelated projects. Modal's
+Source blobs, model caches, and artifacts persist until you remove them, through Modal's
+Volume tools or from `remote_root` on the VM; Skyrun does not delete them automatically.
+Use distinct application names for unrelated projects. Modal's
 [Volume consistency model](https://modal.com/docs/guide/volumes) governs visibility
 and concurrent writers; avoid simultaneous writes to the same remote file. The
 project lock does not provide distributed locking for the shared model cache or
-other mutable data on a Modal Volume.
+other mutable data on a Modal Volume or VM disk.

@@ -15,7 +15,7 @@ from skyrun.config import _normalize
 from skyrun.errors import ConfigError, ProviderError
 from skyrun.providers import brev as backend
 from skyrun.providers.brev import Machine, check_gpu
-from skyrun.providers.gcp import UV_VERSION
+from skyrun.providers.vm import UV_VERSION
 from skyrun.runner import attach, download, run, stop
 
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="the instance side targets Linux")
@@ -357,6 +357,15 @@ def test_secret_retries_and_reaches_only_the_workload(box, brev_config, project)
     for folder in (result.directory, box.root):
         for path in folder.rglob("*"):
             assert not path.is_file() or b"s3cret" not in path.read_bytes()
+
+
+def test_refused_launch_leaves_no_secret_behind(box, brev_config):
+    run(brev_config())
+    with (box.home_dir / ".skyrun" / "lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        with pytest.raises(ProviderError, match="VM busy"):
+            run(brev_config(brev={"secrets": {"HF_TOKEN": "hf-token"}}))
+    assert (box.root / "secrets").is_dir() and not list((box.root / "secrets").iterdir())
 
 
 def test_unreadable_secret_fails_before_launch(box, brev_config):

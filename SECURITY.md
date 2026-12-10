@@ -13,8 +13,8 @@ posting credentials, private code, or an unpatched exploit in a public issue.
 Skyrun executes commands you provide, using your cloud account and selected
 provider secrets. Treat workload code and dependencies as trusted code. Default
 ignore rules reduce accidental uploads but cannot identify every private file.
-Review `--dry-run`, keep secrets outside the project, and use named Modal Secrets
-for values that must be available remotely. Environment values configured in
+Review `--dry-run`, keep secrets outside the project, and use your provider's
+named secrets for values that must be available remotely. Environment values configured in
 plain TOML and anything printed by the workload are retained in run records/logs.
 
 Path checks reject traversal and symlink destinations, and selected-file sync

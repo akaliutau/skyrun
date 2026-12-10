@@ -1,5 +1,3 @@
-"""Provider-neutral local orchestration and public Python API."""
-
 import datetime
 import json
 import shutil
@@ -122,7 +120,6 @@ def run(
 
 
 def _complete(adapter, config, spec, destination, result, sync, conflict):
-    """Record the result, download saved files, and apply selected changes."""
     run_id = spec["run_id"]
     atomic_write(destination / "result.json", [json.dumps(result, indent=2).encode() + b"\n"])
     report = None
@@ -168,7 +165,7 @@ def stop(run_id, config=None, *, force=False):
 
 
 def download(run_id, config=None, *, output_dir=None, sync=False, conflict="error") -> Path:
-    """Recover committed files without allocating compute; sync requires explicit opt-in."""
+    """Recover committed files without rerunning; a stopped VM may be started to read its disk."""
     config = _config(config)
     run_id = validate_run_id(run_id)
     destination = inside(_local_root(config, output_dir), run_id)

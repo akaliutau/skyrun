@@ -32,6 +32,7 @@ def check(directory):
         "skyrun/default.modalignore",
         "skyrun/remote/app.py",
         "skyrun/remote/vm.py",
+        "skyrun/providers/vm.py",
         "skyrun/providers/gcp.py",
         "skyrun/remote/azure_vm.py",
         "skyrun/providers/azure.py",

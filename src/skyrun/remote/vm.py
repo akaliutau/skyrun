@@ -1,10 +1,13 @@
-"""Compute Engine VM entry points, invoked over ssh. No workload code imports this module.
+"""VM entry points, invoked over ssh; Azure and Brev wrap launch and runner.
 
 Layout under the remote root (default ~/.skyrun):
     <app>/source/blobs/<sha256>     content-addressed source cache
     <app>/artifacts/runs/<run_id>/  committed outputs, _runner/, _sync/
     <app>/cache/                    persistent HF/Torch/XDG cache
     <app>/runs/<run_id>/            control: spec.json, pid, ready, commands, result.json
+    <app>/secrets/<run_id>          Brev only: deleted once the runner has read it
+    runtime/, envs/, uv/            Skyrun's remote code, uv environments, pinned uv
+    lock, active                    held by the running job; its run ID
     work/<run_id>/                  temporary source and workspace
 """
 
@@ -42,8 +45,8 @@ def _json_bytes(value):
     return [json.dumps(value, indent=2).encode() + b"\n"]
 
 
-def launch(root, app, run_id, concurrent=False):
-    """Start a detached runner that survives the ssh session; hold the VM lock for it."""
+def launch(root, app, run_id, concurrent=False, module="skyrun.remote.vm"):
+    """Start module's detached runner, which survives the ssh session; hold the VM lock for it."""
     _, control, _ = locations(root, app, run_id)
     spec = json.loads(sys.stdin.buffer.read())
     if spec["run_id"] != run_id:
@@ -76,7 +79,7 @@ def launch(root, app, run_id, concurrent=False):
     }
     with (control / "runner.log").open("ab") as log:
         process = subprocess.Popen(
-            [sys.executable, "-m", "skyrun.remote.vm", "runner", str(root), app, run_id],
+            [sys.executable, "-m", module, "runner", str(root), app, run_id],
             cwd=root,
             env=env,
             stdin=subprocess.DEVNULL,
@@ -264,14 +267,14 @@ def cancel(root, app, run_id):
         os.killpg(pid, signal.SIGKILL)
 
 
-def main(argv):
+def main(argv, module="skyrun.remote.vm"):
     verb, root, app, run_id, *rest = argv
     validate_run_id(run_id)
     if verb not in {"launch", "runner", "attach", "cancel"} or "/" in app or app.startswith("."):
         raise SystemExit("usage: vm launch|runner|attach|cancel ROOT APP RUN_ID")
     root = Path(root).resolve()
     if verb == "launch":
-        launch(root, app, run_id, concurrent="--concurrent" in rest)
+        launch(root, app, run_id, concurrent="--concurrent" in rest, module=module)
     elif verb == "runner":
         runner(root, app, run_id)
     elif verb == "attach":

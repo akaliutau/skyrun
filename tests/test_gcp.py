@@ -1,5 +1,6 @@
 """Offline GCP VM tests: fake gcloud and ssh run the real remote module in a local 'VM'."""
 
+import fcntl
 import io
 import json
 import os
@@ -15,15 +16,14 @@ import pytest
 from skyrun.config import _normalize
 from skyrun.errors import ConfigError, ProviderError
 from skyrun.manifest import snapshot
-from skyrun.providers.gcp import (
+from skyrun.providers.gcp import GcpProvider, check_gpu
+from skyrun.providers.vm import (
     UV_VERSION,
-    GcpProvider,
-    check_gpu,
     environment_hash,
     environment_script,
     extract_artifacts,
 )
-from skyrun.runner import attach, make_spec, run, stop
+from skyrun.runner import attach, download, make_spec, run, stop
 
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="the VM side targets Linux")
 
@@ -204,7 +204,7 @@ def test_environment_uses_the_pinned_uv(gcp_config, monkeypatch, tmp_path):
     assert f'U="$R/uv/{UV_VERSION}"' in script
     assert "command -v uv" not in script
     before = environment_hash(config, source)
-    monkeypatch.setattr("skyrun.providers.gcp.UV_VERSION", "0.0.1")
+    monkeypatch.setattr("skyrun.providers.vm.UV_VERSION", "0.0.1")
     assert environment_hash(config, source) != before
 
 
@@ -315,6 +315,29 @@ def test_gpu_request_is_checked_against_the_vm():
         check_gpu("L4:2", info, ["NVIDIA L4"])
     with pytest.raises(ProviderError, match="driver"):
         check_gpu("L4", info, [])
+
+
+def test_failing_nvidia_smi_is_not_a_working_driver(vm, gcp_config, tmp_path):
+    tool = tmp_path / "bin" / "nvidia-smi"
+    tool.write_text("#!/bin/sh\necho 'NVIDIA-SMI has failed'\nexit 9\n")
+    tool.chmod(0o755)
+    vm.update(guestAccelerators=[{"acceleratorType": "zones/z/acceleratorTypes/nvidia-l4"}])
+    with pytest.raises(ProviderError, match="install the NVIDIA driver"):
+        run(gcp_config(run={"gpu": "L4"}))
+
+
+def test_download_does_not_stop_a_vm_in_use(vm, gcp_config, capsys):
+    result = run(gcp_config())
+    with (vm.root.parent / "lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        download(result.run_id, gcp_config(gcp={"stop_after": "always"}))
+    assert "is in use; not stopping" in capsys.readouterr().out
+    assert vm.state()["instance"]["status"] == "RUNNING"
+
+
+def test_download_of_an_unknown_run_is_explained(vm, gcp_config):
+    with pytest.raises(FileNotFoundError, match="no committed files for missing on VM box"):
+        download("missing", gcp_config())
 
 
 @pytest.mark.parametrize(

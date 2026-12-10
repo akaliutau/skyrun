@@ -18,7 +18,7 @@ body:
     id: environment
     attributes:
       label: Versions and environment
-      description: Skyrun, Python, Modal SDK, local OS, requested compute, and relevant run status.
+      description: Skyrun, Python, provider and its SDK or CLI, local OS, requested compute, and relevant run status.
     validations:
       required: true
   - type: textarea

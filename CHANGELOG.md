@@ -1,13 +1,13 @@
 # Changelog
 
-All notable user-facing changes are recorded here. Skyrun uses semantic versions;
-the provider extension contract may evolve between minor releases before 1.0.
+Skyrun uses semantic versions; the provider extension contract may evolve between minor releases before 1.0.
 
 ## Modal SDK compatibility
 
 | Skyrun | Modal SDK | Status |
 | --- | --- | --- |
 | 0.2.1 | 1.3.1–1.3.5, 1.4.3, 1.5.5, 1.6.3 | Offline regression suite checked against each listed SDK version |
+| 0.2.0 | 1.3.1–1.6.x | Declared dependency range |
 | 0.1.9 | 1.3.1–1.3.5, 1.4.3, 1.5.5, 1.6.3 | Offline regression suite checked against each listed SDK version |
 | 0.1.6–0.1.8 | 1.3.1–1.3.5 | Declared dependency range excludes Modal 1.4+ |
 | 0.1.3–0.1.5 | 1.3.1 | Known working baseline; pin Modal when using these releases |
@@ -19,7 +19,25 @@ For those Skyrun releases, `python -m pip install 'modal==1.3.1'` is the workaro
 The compatibility checks use the installed SDK without cloud credentials or
 compute; they do not establish live deployment or GPU validation for every pair.
 
-## Released — NVIDIA Brev provider
+## Fixes
+
+### Changed
+
+- GCP, Azure, and Brev share an abstract base, `skyrun.providers.vm`, instead of
+  Azure and Brev subclassing the GCP provider. Commands and configuration are unchanged.
+- The example configurations, which `skyrun init` copies, no longer name Volumes. They
+  derive from `run.app_name`, so projects with different names do not share storage.
+- The 24-hour run limit applies only to Modal. On VMs, `timeout_seconds` can be longer.
+
+### Fixed
+
+- GCP and Azure: `stop_after` no longer stops a VM while another run holds it.
+- GCP: a failing `nvidia-smi` no longer passes the GPU driver check.
+- Brev: a refused launch ("VM busy") no longer leaves the run's secrets on the instance.
+- VMs: downloading an unknown run ID reports that it has no files, not `empty file`.
+- `[modal]` is checked only when `provider = "modal"`, as documented.
+
+## 0.2.1 (2026-12-10) — NVIDIA Brev provider
 
 ### Added
 
@@ -30,7 +48,7 @@ compute; they do not establish live deployment or GPU validation for every pair.
   Secrets come from `brev secrets`, read on the client and delivered for one run.
   Skyrun never creates or deletes instances.
 
-## Released — Azure VM provider (preview)
+## 0.2.0 (2026-12-08) — Azure VM provider (preview)
 
 ### Added
 
@@ -48,14 +66,14 @@ compute; they do not establish live deployment or GPU validation for every pair.
 - Modal and GCP code, configuration, and behavior. The `[azure]` table is
   validated only when `provider = "azure"`.
 
-## Released — Google Cloud VM provider
+## 0.2.0 (2026-12-08) — Google Cloud VM provider
 
 ### Added
 
 - `provider = "gcp"`: run on a user-owned Compute Engine VM through `gcloud` and
   multiplexed ssh. Frozen source, live PTY output, three-level Ctrl-C, downloads,
   and bidirectional sync behave as on Modal. Dependencies become a cached `uv`
-  environment on the VM; source blobs and `/cache` stay on its disk.
+  environment on the VM; source blobs and model caches stay on its disk.
 - Detached runs on VMs: a lost client no longer ends the run.
   `skyrun attach RUN_ID` reconnects and finishes the run locally (download and
   sync), and `skyrun stop RUN_ID [--force]` stops it from any terminal. The same
@@ -73,7 +91,7 @@ compute; they do not establish live deployment or GPU validation for every pair.
 - Modal configuration, behavior, and dry-run specs. The `[gcp]` table is validated
   only when `provider = "gcp"`.
 
-## 0.1.9 — Released
+## 0.1.9 (2026-11-11)
 
 ### Fixed
 
@@ -92,7 +110,7 @@ compute; they do not establish live deployment or GPU validation for every pair.
 - CI checks for Modal 1.6.3 and the latest 1.6 SDK, plus representative 1.4 and 1.5
   SDKs and the existing 1.3.1–1.3.5 compatibility checks.
 
-## 0.1.6 — Unreleased
+## 0.1.6 (2026-11-11)
 
 ### Fixed
 
@@ -118,7 +136,7 @@ compute; they do not establish live deployment or GPU validation for every pair.
   latest allowed Modal 1.3 SDK on Python 3.11–3.14.
 - Modal compatibility tables in the README and these release notes.
 
-## 0.1.0 — Unreleased
+## 0.1.0 (2026-11-08)
 
 ### Added
 

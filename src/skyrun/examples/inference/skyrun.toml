@@ -5,10 +5,6 @@ app_name = "skyrun-inference"
 gpu = "T4"
 timeout_seconds = 600
 
-[modal]
-cache_volume = "skyrun-inference-cache"
-artifact_volume = "skyrun-inference-artifacts"
-
 [image]
 requirements = "requirements-gpu.txt"
 

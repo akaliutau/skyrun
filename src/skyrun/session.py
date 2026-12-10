@@ -1,5 +1,3 @@
-"""Local signal handling and a raw output stream, independent of Modal's log formatter."""
-
 import codecs
 import signal
 import sys
@@ -29,7 +27,6 @@ class StopRequests:
 
 
 def wait_for_result(call, channel, spec, stops, *, stream=None):
-    """Relay output without newline buffering; control and output use separate partitions."""
     stream = stream if stream is not None else sys.stdout
     decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
     start_sent = False

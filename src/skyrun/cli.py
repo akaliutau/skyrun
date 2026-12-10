@@ -1,5 +1,3 @@
-"""Command line interface for project initialization, execution, and artifact recovery."""
-
 import argparse
 import contextlib
 import json
@@ -111,7 +109,9 @@ def main(argv=None):
         help="print exact frozen upload manifest without contacting a provider",
     )
     parser.add_argument(
-        "--download", metavar="RUN_ID", help="recover committed files without allocating compute"
+        "--download",
+        metavar="RUN_ID",
+        help="recover committed files without rerunning the workload",
     )
     parser.add_argument(
         "--attach",

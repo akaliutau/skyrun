@@ -1,5 +1,6 @@
 """Offline Azure VM tests: fake az, ssh, and IMDS run the real remote modules in a local 'VM'."""
 
+import fcntl
 import json
 import os
 import sys
@@ -14,9 +15,10 @@ from test_gcp import CHECKPOINT_ON_STOP, SSH, UV
 from skyrun.config import _normalize
 from skyrun.errors import ConfigError
 from skyrun.manifest import snapshot
-from skyrun.providers.azure import APT_WAIT, Machine, check_gpu, environment_script
-from skyrun.providers.gcp import UV_VERSION
-from skyrun.runner import run, stop
+from skyrun.providers.azure import Machine, check_gpu
+from skyrun.providers.vm import APT_WAIT, UV_VERSION
+from skyrun.providers.vm import ubuntu_environment_script as environment_script
+from skyrun.runner import download, run, stop
 
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="the VM side targets Linux")
 
@@ -179,6 +181,15 @@ def test_deallocated_vm_is_started_and_deallocated_by_policy(vm, azure_config):
     assert ["vm", "start", "-g", "rg", "-n", "box"] in calls
     assert ["vm", "deallocate", "-g", "rg", "-n", "box", "--no-wait"] in calls
     assert vm.state()["vm"]["powerState"] == "VM deallocated"
+
+
+def test_download_does_not_deallocate_a_vm_in_use(vm, azure_config, capsys):
+    result = run(azure_config())
+    with (vm.root.parent / "lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        download(result.run_id, azure_config(azure={"stop_after": "always"}))
+    assert "is in use; not stopping" in capsys.readouterr().out
+    assert vm.state()["vm"]["powerState"] == "VM running"
 
 
 def test_stop_from_another_client_saves_checkpoint(vm, azure_config, project):

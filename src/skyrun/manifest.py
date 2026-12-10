@@ -1,5 +1,3 @@
-"""Deterministic, bounded source snapshots with a project-local ignore policy."""
-
 import hashlib
 import json
 import os
@@ -94,7 +92,9 @@ def freeze_file(source, target, remaining):
     if not stat.S_ISREG(before.st_mode):
         raise ValueError(f"not a regular source file: {source}")
     if before.st_size > remaining:
-        raise ValueError("source exceeds sync upload budget; keep large weights in /cache")
+        raise ValueError(
+            "source exceeds sync upload budget; keep large weights in the remote model cache"
+        )
     target.parent.mkdir(parents=True, exist_ok=True)
     digest, size = hashlib.sha256(), 0
     # O_NOFOLLOW prevents replacing the selected file with a symlink during scanning.
@@ -205,7 +205,6 @@ def _snapshot(config, project, destination, *, exclude_roots):
         source = inside(config.root, config["image"]["requirements"], allow_hidden=True)
         requirements = destination / "image" / "requirements.txt"
         freeze_file(source, requirements, budget)
-        # Modal installs this exact file, independently of the project source tree.
         for line in requirements.read_text(encoding="utf-8").splitlines():
             line = line.strip()
             if line.startswith(

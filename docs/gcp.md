@@ -35,7 +35,7 @@ provider = "gcp"
 
 [run]
 app_name = "my-training"
-gpu = "cpu"                 # asserted against the VM: cpu, L4, A100:2, H100:8, ...
+gpu = ""                    # no GPU; or L4, A100:2, H100:8 (checked against the VM)
 timeout_seconds = 3600
 
 [gcp]
@@ -46,17 +46,18 @@ start = "if-stopped"                 # or "never"
 stop_after = "never"                 # or "if-started" / "always" (after download)
 # tunnel_through_iap = false
 # internal_ip = false
-# ssh_flags = ["-o", "ServerAliveInterval=30"]
+# ssh_flags = ["-o", "Compression=yes"]   # adds options; cannot override Skyrun's own
 # remote_root = "~/.skyrun"
 # secrets = { HF_TOKEN = "hf-token" }   # Secret Manager name[:version]; read on the VM
 # concurrent_runs = false
 # provisioning = "any"               # or "spot" / "standard"
-# preemption_grace_seconds = 25
+# preemption_grace_seconds = 25      # 1 to 28
+# gcloud = "gcloud"
 ```
 
 - **`run.gpu`** is not a request: the VM has whatever GPUs you attached. Skyrun
   checks that `run.gpu` matches them and that `nvidia-smi` works, then refuses to
-  run on a mismatch. `cpu` runs on any VM.
+  run on a mismatch. The default is `T4`, so set `gpu = ""` on a VM without GPUs.
 - **`run.cpu` and `run.memory_mib`** are ignored for VMs. `image.base_image` is
   rejected because the VM's boot image is the base.
 - **`[image]`** becomes a cached `uv` virtual environment on the VM, one per
@@ -114,4 +115,6 @@ up old runs and environments with ordinary shell commands when disk fills up.
 
 A running VM is billed whether or not a run is active, while a stopped VM costs
 only its disk. Use `stop_after = "if-started"` or `"always"`, a Spot VM, or the
-VM's own `--max-run-duration` to bound idle time.
+VM's own `--max-run-duration` to bound idle time. `stop_after` applies after a download
+and skips a VM that another run is using, except with `concurrent_runs = true`, where it
+cannot tell.

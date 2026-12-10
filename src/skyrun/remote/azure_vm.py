@@ -1,13 +1,11 @@
 """Azure VM entry points: skyrun.remote.vm plus Key Vault secrets and Spot eviction notices.
 
-Only launch and runner differ from GCP; attach and cancel run skyrun.remote.vm unchanged.
-No workload code imports this module, and it needs nothing beyond the standard library.
+attach and cancel run skyrun.remote.vm unchanged.
 """
 
 import json
 import os
 import signal
-import subprocess
 import sys
 import threading
 import time
@@ -110,13 +108,7 @@ def main(argv):
     if verb == "runner":
         runner(Path(root).resolve(), app, validate_run_id(run_id))
         return
-    if verb == "launch":
-        # A one-shot process: route the detached runner that vm.launch starts to this module.
-        popen = subprocess.Popen
-        subprocess.Popen = lambda args, **options: popen(
-            [*args[:2], "skyrun.remote.azure_vm", *args[3:]], **options
-        )
-    vm.main(argv)
+    vm.main(argv, module="skyrun.remote.azure_vm")
 
 
 if __name__ == "__main__":

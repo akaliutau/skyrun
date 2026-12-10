@@ -67,7 +67,7 @@ stop_after = "never"                 # or "if-started" / "always" (deallocates, 
 
 - **`run.gpu`** is not a request: the VM has whatever GPUs its size has. Skyrun
   checks `run.gpu` against `nvidia-smi` and refuses to run on a mismatch. `""`
-  runs on any VM.
+  runs on any VM. The default is `T4`, so set `gpu = ""` on a VM without GPUs.
 - **`run.cpu` and `run.memory_mib`** are ignored for VMs. `image.base_image` is
   rejected, because the VM's image is the base.
 - **`[image]`** becomes a cached `uv` environment on the VM, one per dependency
@@ -128,4 +128,5 @@ Artifacts live on the VM disk and survive deallocation, but not VM deletion.
 A running VM is billed whether or not a run is active. A deallocated VM costs only
 its disk and public IP. `stop_after` always **deallocates**, because a merely
 stopped Azure VM still bills compute. Use `stop_after = "if-started"` or
-`"always"`, or a Spot VM, to bound idle time.
+`"always"`, or a Spot VM, to bound idle time. It applies after a download and skips a VM
+that another run is using, except with `concurrent_runs = true`, where it cannot tell.

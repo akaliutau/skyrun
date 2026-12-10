@@ -1,28 +1,8 @@
 # Design: NVIDIA Brev provider (`provider = "brev"`)
 
-Status: **implemented (v1)**. The user guide is [docs/brev.md](../brev.md). Checked against
-Brev CLI v0.6.337 and OpenSSH on GCP-backed Brev instances in December 2026. The structure
-follows [gcp-provider.md](gcp-provider.md); the code follows the subclassing pattern of
-[azure-provider.md](azure-provider.md).
-
-### Implementation notes (where v1 differs from this proposal)
-
-- **`UNHEALTHY` no longer blocks.** The proposal waited for `RUNNING`. Live, ssh and the GPU
-  worked while Brev still reported `UNHEALTHY`, and one restart stayed in that state for over
-  14 minutes, so a ready shell with status `RUNNING` or `UNHEALTHY` now goes straight to ssh,
-  and ssh decides. That one stuck state did not recur, so this path is covered offline.
-- **More ssh attempts:** 24, 5 s apart, not 8, because sshd came up 40+ s after the shell
-  reported `READY`.
-- **`brev refresh` is lazy.** It runs after the first failed ssh attempt, rather than checking
-  the alias first. This covers new instances, restarts, and stale aliases with one rule.
-- **The secret reader has no failed-result path.** A missing file means no secrets, and the
-  file is local to the instance, so `brev_vm.runner` is a few lines.
-- **Message wording.** Messages say "instance", except those inherited from `gcp.py`, which
-  still say "VM".
-
-- **Every `brev` call retries** (4 attempts, 3 s apart). During live restarts one `brev ls` failed
-  with `unauthenticated: authentication failed` and the next call worked. Before this fix that
-  aborted the run and left the instance billing. The secret retry in §5.4 uses this too.
+How the provider works and why. The user guide is [docs/brev.md](../brev.md), and the
+module layout is in [architecture.md](../architecture.md). Checked against Brev CLI
+v0.6.337 and OpenSSH on GCP-backed Brev instances in December 2026.
 
 ### Live validation
 
@@ -36,10 +16,10 @@ a real PyTorch environment). A first run on a new T4 took about 9.5 minutes, inc
 the PyTorch environment.
 
 **Not validated live:** other Brev clouds, a real workload longer than 5 minutes, and whether
-the once-seen stuck `UNHEALTHY` instance would have accepted ssh. §16 still applies.
+the once-seen stuck `UNHEALTHY` instance would have accepted ssh.
 
 Evidence labels below: **[measured]** was seen on a real instance. **[docs]** is stated by Brev's docs
-or `--help`, not tested. **[unverified]** is an assumption; §16 lists these.
+or `--help`, not tested. **[unverified]** is an assumption.
 
 ## 0. Quick start: the recommended way to use it
 
@@ -90,10 +70,6 @@ that, and the GCP provider's model brings it to a machine you own.
 - **You own the resources.** Instances and secrets are created through `brev`. Skyrun can start
   a stopped instance and stop it afterwards. It **never runs `brev create` or `brev delete`**,
   because deleting is irreversible **[docs]**; a test asserts this.
-- **No changes to other providers.** `providers/modal.py`, `providers/gcp.py`,
-  `providers/azure.py`, `remote/app.py`, `remote/engine.py`, `remote/vm.py`, `remote/azure_vm.py`,
-  `session.py`, and `runner.py` stay byte-identical. Existing tests (216 passed, 2 skipped at the
-  branch point) stay green unedited.
 - **No Python dependency.** `brev = []`; needs `brev` and `ssh` on `PATH`.
 
 | Argument | On Brev | Compared with Modal |
@@ -150,7 +126,7 @@ stop_after = "never"          # or "if-started" / "always" (after download)
 # brev = "brev"
 ```
 
-`validate_brev` runs only for `provider == "brev"`, mirroring `validate_gcp`:
+Validation, only when `provider = "brev"`:
 
 - `instance` is required and matches `[A-Za-z0-9][A-Za-z0-9_.-]*`, so it cannot be read as a flag.
 - `start` and `stop_after` take only the listed values; `concurrent_runs` is a bool.
@@ -158,18 +134,18 @@ stop_after = "never"          # or "if-started" / "always" (after download)
 - `secrets` maps valid variable names to plain Brev secret names.
 - `image.base_image` is rejected, with a hint to use `brev create --container-image`.
 - `run.app_name` must be a plain name.
-- **New compared with GCP:** `concurrent_runs = true` with `stop_after` other than `"never"` is
+- Unlike on GCP and Azure, `concurrent_runs = true` with `stop_after` other than `"never"` is
   rejected, because stopping would kill the other runs.
 
 Skyrun's default `run.gpu` is `T4`, so a CPU instance needs `gpu = ""`. The mismatch error says so.
 
 ## 4. Connection model: `brev` controls, ssh carries
 
-`brev refresh` writes aliases to `~/.brev/ssh_config`. Skyrun runs it only if the alias is missing
-or Skyrun just started the instance, then uses:
+`brev refresh` writes aliases to `~/.brev/ssh_config`. Skyrun runs it only after a first failed
+ssh attempt, which covers new instances, restarts, and stale aliases. It connects with:
 
 ```text
-ssh -F ~/.brev/ssh_config  <gcp.Machine._options()>
+ssh -F ~/.brev/ssh_config  <shared ssh options>
     -o RequestTTY=no -o ForwardAgent=no -o AddKeysToAgent=no  <instance>
 ```
 
@@ -178,12 +154,11 @@ ssh -F ~/.brev/ssh_config  <gcp.Machine._options()>
 | `RequestTTY yes` | Corrupts framed binary streams | `-T`, `RequestTTY=no` |
 | `ForwardAgent yes` | Exposes your ssh agent to the instance | `ForwardAgent=no` |
 | `AddKeysToAgent yes` | Alters your agent | `AddKeysToAgent=no` |
-| Shared `ControlPath` | Not private to the run | `_options()` private socket, with Azure's short-path logic |
+| Shared `ControlPath` | Not private to the run | A private socket per run, under `/tmp` when `TMPDIR` is too long |
 
 A new connection takes 2.2–2.5 s through a relay (`global.prd.ga.run.brev.nvidia.com`), so
 multiplexing matters. The `<name>-host` alias and `brev exec --host` both failed from this client
-**[measured]**, so only the main alias is used. Brev's stanza also disables host-key checking
-(§16).
+**[measured]**, so only the main alias is used. Brev's stanza also disables host-key checking.
 
 **Why not `brev exec` and `brev copy`:**
 
@@ -198,11 +173,10 @@ multiplexing matters. The `<name>-host` alias and `brev exec --host` both failed
 **`brev` CLI discipline.** Every call uses `stdin=DEVNULL`, `start_new_session=True`, and a timeout,
 and adds `--org` when set. Exit 1 can arrive with an empty message, so errors report the command
 and exit code. `ls --json` returned `{"workspaces": null}` when empty and empty output once **[measured]**, so
-unparsable output is retried.
+unparsable output is retried. Every call is tried up to 4 times, 3 s apart, because `brev ls` once
+failed with `unauthenticated: authentication failed` and then worked **[measured]**.
 
 ## 5. Run lifecycle
-
-`BrevProvider.run` is inherited from `GcpProvider`.
 
 1. **Validate** configuration locally, before any `brev` call.
 2. **`ensure_running`**: read the state from `brev ls --json` (skipped while already connected), and
@@ -224,9 +198,17 @@ unparsable output is retried.
    instance can need up to 9.7 minutes **[measured]**, above the 600 s default of
    `run.startup_timeout_seconds`, so this wait uses its own limit of 1200 s.
 
+   **`UNHEALTHY` does not block a run.** ssh and the GPU worked while Brev still reported
+   `UNHEALTHY`, and one restart stayed in that state for over 14 minutes **[measured]**. Waiting for
+   `RUNNING` could therefore time out on a usable instance. Once the build is `COMPLETED` and the
+   shell is `READY`, Skyrun tries ssh, and ssh decides. If the shell is not ready, `UNHEALTHY` is
+   treated as booting, up to the 1200 s limit. The 14-minute state did not recur, so ssh was never
+   tried in it; that path is covered by offline tests only.
+
    `brev start` is called **only** after `ls` shows `STOPPED`, because its argument can also create
    a workspace from a URL **[docs]**.
-3. **`connect`**: refresh if needed, then `ssh true`, up to 24 attempts 5 s apart.
+3. **`connect`**: `ssh true`, up to 24 attempts 5 s apart, because sshd came up 40+ s after the shell
+   reported `READY` **[measured]**. `brev refresh` runs after the first failure.
 4. **Probe** in one ssh call: runtime and env markers, GPU names, existing blobs, and whether a
    Compose project is running (§11).
 5. **GPU check**, §5.1.
@@ -254,13 +236,12 @@ names=$(nvidia-smi --query-gpu=name --format=csv,noheader 2>/dev/null) && printf
 
 ### 5.2 The environment
 
-Identical to GCP: `environment_hash` and `environment_script`, with a pinned uv under
-`remote_root`, plus Azure's `APT_WAIT` prefix. Brev adds `git`, `curl`, `sudo`, and `flock` to
+As on GCP, with a pinned uv under `remote_root`, plus the same wait for the apt lock as on Azure. Brev adds `git`, `curl`, `sudo`, and `flock` to
 single-container images. `fuser` is absent in `python:3.11-slim` **[measured]**, which makes the apt wait a no-op.
 
 ### 5.3 The detached runner and live channel
 
-`remote/vm.py` is used unchanged: detached runner, `commands` file, framed `attach`, `cancel`, and
+`remote/vm.py` is shared with GCP and Azure: detached runner, `commands` file, framed `attach`, `cancel`, and
 the VM lock. Its GCE preemption watcher ran harmlessly on Brev **[measured]**, and it returns
 silently where the metadata URL is unavailable.
 
@@ -282,20 +263,20 @@ brev secrets create --name hf-token     # reads the value from stdin
 
 1. For each `brev.secrets` entry, capture `brev secrets get-value --name NAME` into memory. Output
    was byte-exact **[measured]**.
-2. **Check the exit code and retry up to 3 times.** One call failed with
+2. **Check the exit code and retry** (up to 4 attempts). One call failed with
    `unavailable: unexpected EOF`, and a naive shell pipe then wrote an empty file **[measured]**. A
    persistent failure raises before launch.
 3. Send values over ssh stdin to `<root>/<app>/secrets/<run_id>` under `umask 077`.
    `vm.launch` must create `runs/<run_id>/` itself, so the file lives outside it.
 4. `brev_vm.runner` reads the file, **deletes it**, and updates its environment before `vm.runner`.
-   A failure writes a normal failed `result.json`, as on Azure.
+   If the launch is refused, for example because the VM is busy, `launch` deletes it.
 
 Values never enter `spec`, which is copied to `submitted.json`, `spec.json`, and `result.json`.
 Unlike on GCP, values do pass through your machine.
 
 ## 6. Stop, detach, reattach, continue
 
-Unchanged from GCP.
+As on GCP.
 
 | Event | Result |
 |---|---|
@@ -307,17 +288,17 @@ Unchanged from GCP.
 **Billing consequence.** `stop_after` runs on the client. If the client never returns, the instance
 keeps billing after the run ends, because Brev documents no TTL or idle shutdown. A guest `poweroff`
 is not a substitute: it showed `UNHEALTHY`, never `STOPPED`, for at least 150 s **[measured]**. Run
-`skyrun attach RUN_ID`, or `brev stop NAME`, to end it. `docs/brev.md` must say this prominently.
+`skyrun attach RUN_ID`, or `brev stop NAME`, to end it.
 
 ## 7. Download and recovery
 
 As on GCP: `tar` over ssh into `extract_artifacts`, which rejects links, traversal, and metadata
-collisions. `_finish` then applies `stop_after`, with two additions for Brev:
+collisions. `stop_after` then applies:
 
 - **Do not stop a busy instance.** A separate `skyrun download` could otherwise stop an instance while another
-  run holds it. `_finish` first runs `flock -n "$R/lock" true`; if the lock is held, it prints
+  run holds it. Skyrun first tries the VM lock for up to 5 s; if it is held, it prints
   that the instance is still in use and skips the stop.
-- **A failed stop warns; it does not fail the run.** Roughly one GPU type in five is not stoppable
+- **A failed stop warns; it does not fail the run** (Brev only). Roughly one GPU type in five is not stoppable
   **[measured]**, and the run has already succeeded. The warning says the instance is still billing.
 
 `skyrun download RUN_ID` on a stopped instance starts it (if allowed), downloads, and stops it again
@@ -325,7 +306,7 @@ under `if-started` or `always`. Artifacts already downloaded remain local whatev
 
 ## 8. Bidirectional sync
 
-Unchanged: `collect_sync` on the instance and `apply_sync` locally. Bidirectional files round-tripped
+As on every provider: `collect_sync` on the instance and `apply_sync` locally. Bidirectional files round-tripped
 correctly **[measured]**.
 
 ## 9. The disk as a cache
@@ -355,7 +336,7 @@ and VM mode **[measured]**:
 
 | Check on the run after restart | Result |
 |---|---|
-| Environment rebuilt? | No; `Preparing VM environment` did not appear |
+| Environment rebuilt? | No |
 | Source re-uploaded? | No; `uploaded 0 new content blobs` |
 | `HF_HOME` file from the first run | Found |
 | Earlier runs' artifacts | Still on disk |
@@ -372,7 +353,7 @@ that restart.
 | `brev delete` | **Lost** **[docs]** | **Lost** | Lost |
 | Restart fails for capacity | Inaccessible until it succeeds **[docs]** | Same | n/a |
 
-`brev reset` returned `Not Found` on a single-container instance **[measured]**, so it is not part of this design.
+`brev reset` returned `Not Found` on a single-container instance **[measured]**, so Skyrun does not use it.
 
 ### 9.3 Which mode
 
@@ -411,7 +392,7 @@ At the top of that range, keeping a stopped T4 costs more than one cold start af
 costs 5–10 minutes of waiting plus env and model downloads. Keep it while the work is active, and delete
 it when the project goes quiet.
 
-Practical guidance for `docs/brev.md`:
+Practical guidance:
 
 - **Pick a stoppable type**, because restart is what makes this work: `brev search gpu --gpu-name T4 --stoppable --wide`.
   Check `ARCH` (`T4g` is arm64) and allow for 1–1.5 GiB of RAM used by Brev's agents **[measured]**.
@@ -467,68 +448,6 @@ brev create skyrun-box --type n1-standard-2:nvidia-tesla-t4:1 \
 printf '%s' "$HF_TOKEN" | brev secrets create --name hf-token    # optional
 pip install 'skyrun[brev]'
 ```
-
-## 13. Code layout
-
-```text
-src/skyrun/providers/brev.py     Machine, Attachment, BrevProvider, check_gpu
-src/skyrun/remote/brev_vm.py     launch and runner wrappers: secret intake, then vm.runner
-tests/test_brev.py               offline tests
-docs/brev.md                     user guide
-```
-
-- `Machine(gcp.Machine)` replaces `__init__`, `describe`, `ensure_running`, `connect`, and `was_preempted`, and
-  adds `brev()`. It inherits the ssh plumbing.
-- `Attachment(gcp.Attachment)` only rewrites `object_id`.
-- `BrevProvider(gcp.GcpProvider)` sets `section = "brev"` and overrides `_machine`, `_run`, `attach`, `stop`, `download`,
-  and `_finish`, because the GCP versions read `config["gcp"]`. It inherits `run`, `_connected`, and `_follow`.
-- This repeats Azure's trade-off: a further copy of about 110 lines of orchestration in exchange for not touching `gcp.py`.
-  Merging the three VM providers is a separate follow-up.
-
-## 14. Changes to existing files (all additive), and the no-breakage gate
-
-| File | Change |
-|---|---|
-| `providers/__init__.py` | One `brev` branch in `get_provider` |
-| `config.py` | `DEFAULTS["brev"]`, `validate_brev`, one dispatch line |
-| `cli.py` | Add `brev` to the `--attach` and `--stop` help text |
-| `pyproject.toml` | `brev = []`, keyword |
-| `tools/check_dist.py` | Require `providers/brev.py` and `remote/brev_vm.py` |
-| `README`, `docs/architecture.md`, `docs/configuration.md`, `CHANGELOG` | Mention the provider |
-
-**Gate:** `git diff main --stat` shows no change to the files listed in §1, and the existing tests pass unedited.
-
-## 15. Test plan
-
-**Offline, `tests/test_brev.py`**, in the style of `tests/test_azure.py`: a fake `brev`, plus `UV` and `CHECKPOINT_ON_STOP`
-from `tests/test_gcp.py`. The `SSH` stub there does not parse `-F`, so `test_brev.py` adapts its own copy with
-`SSH.replace('{"-o", "-i"}', '{"-o", "-i", "-F"}')`. The fake reproduces the measured quirks: `null` workspaces, empty `ls` output,
-`Ready` before the build ends, transitional `UNHEALTHY`, and silent failures.
-
-- Run, cached rerun (no env build, 0 blobs), sync, Ctrl-C, attach, stop, lost connection.
-- Stopped instance started and stopped under each `stop_after`; `start = "never"`.
-- Waiting through boot states; timeout on a stuck `UNHEALTHY`.
-- `brev stop` failure warns; a held lock skips the stop.
-- `concurrent_runs` with `stop_after` is rejected.
-- `create`, `delete`, and `exec` are never called.
-- `get-value` failure retries; a sentinel secret is in no run file on either side.
-- CPU `nvidia-smi` failure text is not treated as a GPU name.
-
-**Live smoke,** gated by `SKYRUN_TEST_BREV=1` because it incurs charges. On one disposable container instance using the real provider:
-cold run, stop, restart, warm run, Ctrl-C ×1/×2/×3, attach after killing the client, `skyrun stop`, a dropped connection, a run of
-at least 30 minutes through the relay, a real secret, and a PyTorch tensor on the GPU.
-
-## 16. Open questions
-
-| # | Question | How to settle | Blocks |
-|---|---|---|---|
-| 1 | Is billing per second or hourly, and what disk size is billed when stopped? | Console billing, or Brev support | Cost guidance in §9.5 |
-| 2 | Do other Brev clouds behave the same on user, home, relay, and persistence? | One probe each on AWS and a Shadeform type | Claiming support beyond GCP-backed types |
-| 3 | Can host keys be pinned through the shared relay name, using `accept-new` and a per-instance known-hosts file? | Spike | ssh hardening |
-| 4 | How large and slow is a real PyTorch environment, and does a real skyrun run work after a GPU restart? | Live smoke | Docs |
-| 5 | Is there an API for volumes? The CLI binary contains `volumes` and `mount_path`, but no flag exposes them. | Ask Brev | A future cache that outlives an instance |
-
-The implementation notes at the top list what was and was not validated live.
 
 ## Appendix: measurements
 

@@ -38,7 +38,6 @@ def sdk():
 
 @contextlib.contextmanager
 def _quiet_output(modal):
-    """Suppress SDK progress without interfering with Skyrun's raw output stream."""
     legacy = "show_progress" in signature(modal.enable_output).parameters
     options = {"show_progress": False} if legacy else {}
     with modal.enable_output(**options):
@@ -49,7 +48,6 @@ def _quiet_output(modal):
 
 
 def upload_source(volume, source):
-    """Send each missing SHA-256 blob once, even when multiple source paths share it."""
     modal = sdk()
     try:
         existing = {
@@ -70,7 +68,6 @@ def upload_source(volume, source):
 
 
 def download_volume(volume, run_id, destination):
-    """Stream artifact bytes to unique temporary files; never follow local symlinks."""
     from modal.volume import FileEntryType
 
     remote = PurePosixPath("runs") / validate_run_id(run_id)

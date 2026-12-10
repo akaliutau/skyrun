@@ -6,10 +6,6 @@ gpu = "T4"
 timeout_seconds = 600
 shutdown_grace_seconds = 60
 
-[modal]
-cache_volume = "skyrun-training-cache"
-artifact_volume = "skyrun-training-artifacts"
-
 [image]
 requirements = "requirements-gpu.txt"
 

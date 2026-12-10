@@ -1,5 +1,56 @@
 # Skyrun
 
+<p align="center"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 260" width="100%" role="img" aria-label="SKYRUN">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#070D1D"/>
+      <stop offset="100%" stop-color="#13254C"/>
+    </linearGradient>
+    <linearGradient id="arc" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity=".15"/>
+      <stop offset="100%" stop-color="#E0F2FE"/>
+    </linearGradient>
+    <clipPath id="clip">
+      <rect width="800" height="260" rx="14"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#clip)">
+    <rect width="800" height="260" fill="url(#bg)"/>
+
+    <g fill="#E0F2FE" opacity=".6">
+      <circle cx="115" cy="54" r="1.5"/>
+      <circle cx="385" cy="42" r="1.8"/>
+      <circle cx="715" cy="112" r="1.5"/>
+    </g>
+
+    <path d="M0 225c28-36 80-38 115-12 32-34 90-32 120 4 36-20 82-8 105 25v18H0Z" fill="#1E3A6E" opacity=".75"/>
+    <path d="M515 260c22-24 56-28 84-12 28-28 78-28 106-2 30-18 70-12 95 14Z" fill="#2B5294" opacity=".85"/>
+
+    <path d="M88 228Q185 88 730 62 245 106 122 234Z" fill="url(#arc)"/>
+
+    <g transform="translate(215 105) rotate(42)">
+      <polygon points="-9,42 0,88 9,42" fill="#38BDF8"/>
+      <polygon points="-11,14 -26,40 -10,36" fill="#38BDF8"/>
+      <polygon points="11,14 26,40 10,36" fill="#0284C7"/>
+      <path d="M0-48c11 20 12 54 10 88h-20c-2-34-1-68 10-88Z" fill="#FFF"/>
+      <path d="M0-48c6 10 8 20 9 28H-9c1-8 3-18 9-28Z" fill="#38BDF8"/>
+      <circle cy="-4" r="4.5" fill="#0B132B"/>
+    </g>
+
+    <g transform="translate(335 148)" fill="#FFF">
+      <path d="M0-32h44v10H11v11h33v27H0V6h33v-9H0Z"/>
+      <path d="M58-32h11v21l24-21h14L79-7l29 23H94L69-4v20H58Z"/>
+      <path d="M116-32h13l17 22 17-22h13l-24 31v17h-12V-1Z"/>
+      <path d="M188-32h44v28h-33v20h-11Zm11 10v8h22v-8Z"/>
+      <path d="M206-4l34 20h-16l-25-15Z"/>
+      <polygon points="178,-9 248,-9 240,-4 178,-4" fill="#38BDF8"/>
+      <path d="M254-32h11v38h26v-38h11v48h-48Z"/>
+      <path d="M318-32h11l30 34v-34h11v48h-11l-30-34v34h-11Z"/>
+    </g>
+  </g>
+</svg></p>
+
 **Run your projects on cloud compute.**
 
 [![CI](https://github.com/akaliutau/skyrun/actions/workflows/ci.yml/badge.svg)](https://github.com/akaliutau/skyrun/actions/workflows/ci.yml)

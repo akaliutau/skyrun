@@ -82,12 +82,12 @@ skyrun run
 
 | Skyrun | Modal SDK | Status |
 | --- | --- | --- |
-| 0.2.0 | 1.3.1–1.3.5, 1.4.3, 1.5.5, 1.6.3 | Offline regression suite checked against each listed SDK version |
+| 0.2.1 | 1.3.1–1.3.5, 1.4.3, 1.5.5, 1.6.3 | Offline regression suite checked against each listed SDK version |
 | 0.1.9 | 1.3.1–1.3.5, 1.4.3, 1.5.5, 1.6.3 | Offline regression suite checked against each listed SDK version |
 | 0.1.6–0.1.8 | 1.3.1–1.3.5 | Declared dependency range excludes Modal 1.4+ |
 | 0.1.3–0.1.5 | 1.3.1 | Known working baseline; pin Modal when using these releases |
 
-Starting with Skyrun 0.2.0, the Modal extra supports `modal>=1.3.1,<1.7`.
+Starting with Skyrun 0.1.9, the Modal extra supports `modal>=1.3.1,<1.7`.
 We recommend Modal 1.6.3 and the latest Skyrun.
 The adapter handles both the legacy `show_progress` argument and newer SDKs where
 `enable_output()` no longer yields an output manager. Modal's progress display
